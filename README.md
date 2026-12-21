@@ -19,7 +19,7 @@ pnpm dev:worker
 ```
 
 Password setup prompts without echoing the password and creates a git-ignored
-`.dev.vars` with restrictive file permissions. Use 12-256 characters. It refuses
+`.dev.vars` with restrictive file permissions. Use 5-256 characters. It refuses
 to overwrite an existing file. Never commit or share this file.
 
 Open the localhost URL printed by Wrangler, normally `http://localhost:8787`.
@@ -108,21 +108,10 @@ MP4 and WebM files must be playable on the uploading browser. MP4 container
 recognition does not guarantee codec support on another device. Prefer H.264/AAC
 MP4 for interoperability; convert MOV/unsupported HEVC before uploading.
 
-Experimental video compression is opt-in. It requires compatible
-`captureStream`, canvas capture, and VP8/Opus MediaRecorder support. It processes
-clips up to two minutes in real time, at up to a 1,920-pixel longest edge and
-30 fps, and proceeds only when an audio track can be captured. Before selection, the
-encoded result must decode, retain dimensions/audio and a matching duration, and
-support seeking; otherwise explicit original consent is required. It preserves the
-displayed aspect ratio/orientation; actual audio/quality must be checked on the
-target phones. Silent clips or browsers without confirmable audio capture use
-the explicit original-file path instead.
-
-If compression is unsupported, fails, or makes the file larger, the app explains
-why and requires consent before uploading a supported original. There is no
-silent fallback and no heavyweight FFmpeg/WASM dependency. The selected video
-can be played before upload. Source videos over 250 MB are rejected to keep
-browser preparation bounded.
+The app generates a poster and lets you preview the video before upload.
+Supported originals up to 80 MB are uploaded without compression and require
+explicit consent. Original metadata may remain. Trim or convert larger videos
+before uploading.
 
 ### Limits and lifecycle
 
@@ -218,9 +207,8 @@ versions cannot recreate originals discarded by browser optimization.
 
 - [ ] Check orientation/transparency and actual visual quality on representative
       photos from both phones.
-- [ ] Check original and optimized video playback, audio, orientation, aspect
-      ratio, and seeking on both phones, including cross-device uploads.
-- [ ] Verify explicit fallback on a phone without browser video compression.
+- [ ] Check original video playback, audio, orientation, aspect ratio, and
+      seeking on both phones, including cross-device uploads.
 - [ ] Check local/protected response behavior over trusted HTTPS.
 - [ ] Verify production CPU use for password verification and selected plan.
 - [ ] Verify public R2 access is disabled and independent backups can be restored.

@@ -241,7 +241,7 @@ async function prepareVideo(file: File, signal: AbortSignal, optimize: boolean):
     thumb.context.drawImage(video, 0, 0, thumb.canvas.width, thumb.canvas.height)
     const preview = await encode(thumb.canvas, PREVIEW_LIMIT)
     let result: { blob: Blob; width: number; height: number } | undefined
-    let reason = 'Video optimization was not selected.'
+    let reason = ''
     if (optimize) {
       try {
         result = await compressVideo(video, signal)
@@ -255,7 +255,8 @@ async function prepareVideo(file: File, signal: AbortSignal, optimize: boolean):
       }
     }
     signal.throwIfAborted()
-    if (!result && file.size > VIDEO_LIMIT) throw new Error(`${reason} The original exceeds 80 MB. Convert or trim it before uploading.`)
+    if (reason) reason += ' '
+    if (!result && file.size > VIDEO_LIMIT) throw new Error(`${reason}The original exceeds 80 MB. Convert or trim it before uploading.`)
     const blob = result?.blob ?? file
     if (!isVideoMime(blob.type)) throw new Error('The selected video format is not supported.')
     return {
@@ -265,7 +266,7 @@ async function prepareVideo(file: File, signal: AbortSignal, optimize: boolean):
       requiresConsent: !result,
       note: result
         ? 'Re-encoded in your browser, up to 1080p at 30 fps. Check playback and audio before uploading.'
-        : `${reason} You can upload the supported original instead. Original metadata may remain.`,
+        : `${reason}The original video will be uploaded without compression. Original metadata may remain.`,
     }
   } finally {
     video.pause()

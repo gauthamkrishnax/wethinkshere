@@ -12,7 +12,6 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
   const [error, setError] = useState('')
   const [caption, setCaption] = useState('')
   const [consent, setConsent] = useState(false)
-  const [optimizeVideo, setOptimizeVideo] = useState(false)
   const [progress, setProgress] = useState(0)
   const [hasUpload, setHasUpload] = useState(false)
   const [published, setPublished] = useState(false)
@@ -31,7 +30,7 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
     setError('')
     setConsent(false)
     try {
-      const result = await prepareMedia(file, current.signal, optimizeVideo)
+      const result = await prepareMedia(file, current.signal, false)
       setPreviewUrl(URL.createObjectURL(result.blob))
       setPrepared(result)
     } catch (failure) {
@@ -102,26 +101,21 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
   }
 
   return <section className="upload-panel" aria-label="Add a memory">
-    <div className="section-title"><div><p className="eyebrow">MAKE ROOM FOR A MOMENT</p><h2>Add a memory</h2></div>
+    <div className="section-title"><h2>Add a memory</h2>
       <button className="icon-button" onClick={cancel} disabled={busy === 'cancelling'} aria-label="Discard upload and close">x</button>
     </div>
-    {!prepared && <>
-      <label className="check-label"><input type="checkbox" checked={optimizeVideo} onChange={event => setOptimizeVideo(event.target.checked)} disabled={!!busy} />
-        Try experimental video compression (supported browsers only; runs in real time)</label>
-      <label className={`file-picker ${busy ? 'is-busy' : ''}`}>
-        <span className="upload-symbol" aria-hidden="true">+</span>
-        <strong>{busy === 'preparing' ? 'Preparing your memory...' : 'Choose a photo or short video'}</strong>
-        <span>Photos are optimized here, on your device.</span>
-        <span className="fine-print">JPEG, PNG, WebP, supported HEIC/AVIF, MP4 or WebM</span>
-        <input aria-label="Choose a photo or video" type="file"
-          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,video/mp4,video/webm"
-          disabled={!!busy} onChange={event => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file) void prepare(file)
-          }} />
-      </label>
-    </>}
+    {!prepared && <label className={`file-picker ${busy ? 'is-busy' : ''}`}>
+      <span className="upload-symbol" aria-hidden="true">+</span>
+      <strong>{busy === 'preparing' ? 'Preparing your memory...' : 'Choose a photo or short video'}</strong>
+      <span className="fine-print">JPEG, PNG, WebP, supported HEIC/AVIF, MP4 or WebM</span>
+      <input aria-label="Choose a photo or video" type="file"
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,video/mp4,video/webm"
+        disabled={!!busy} onChange={event => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) void prepare(file)
+        }} />
+    </label>}
     {prepared && <div className="prepared-memory">
       <div className="prepared-preview">{prepared.kind === 'photo'
         ? <img src={previewUrl} alt="Selected memory preview" />
@@ -133,8 +127,8 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
         <p className="fine-print">{prepared.note}</p>
         {prepared.requiresConsent && <label className="check-label consent"><input type="checkbox" checked={consent} disabled={!!busy} onChange={event => setConsent(event.target.checked)} />
           I understand and want to upload the original.</label>}
-        <label className="field-label" htmlFor="new-caption">A few words, if you like</label>
-        <textarea id="new-caption" rows={2} maxLength={500} placeholder="A little moment worth keeping..." value={caption}
+        <label className="field-label" htmlFor="new-caption">Caption (optional)</label>
+        <textarea id="new-caption" rows={2} maxLength={500} value={caption}
           disabled={!!busy} onChange={event => setCaption(event.target.value)} />
         {busy === 'uploading' && <div className="upload-progress" role="status"><progress max={100} value={progress} /><span>{progress === 100 ? 'Finishing your memory...' : `Uploading ${progress}%`}</span></div>}
         <div className="actions">

@@ -1,33 +1,39 @@
+@import '@fontsource-variable/nunito/wght.css';
+@import '@fontsource-variable/fredoka/wght.css';
+
 :root {
-  font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif;
-  color: #2e2e2e;
-  background: #f0f2ef;
+  font-family: "Nunito Variable", "Avenir Next", Avenir, "Segoe UI", sans-serif;
+  color: #503941;
+  background: #fff8f4;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   color-scheme: light;
   --red: #d2042d;
-  --paper: #f0f2ef;
-  --ink: #2e2e2e;
-  --muted: #656660;
-  --line: #daddd7;
+  --paper: #fff8f4;
+  --ink: #503941;
+  --muted: #866f77;
+  --line: #f0d7df;
+  --surface: #fffdfc;
+  --blush: #fae7ec;
+  --accent-text: #ad304f;
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; }
+body { margin: 0; min-width: 320px; background: var(--paper); color: var(--ink); }
 button, input, textarea { font: inherit; }
 button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .5; }
 button, a, input, textarea { outline-offset: 5px; }
-:focus-visible { outline: 2px solid var(--red); }
+:focus-visible { outline: 2px solid var(--accent-text); }
 button, a { touch-action: manipulation; }
-input, textarea { width: 100%; color: var(--ink); background: #fff; border: 1px solid #cbcec7; border-radius: 9px; padding: 13px 15px; }
-input:focus, textarea:focus { border-color: var(--red); }
+input, textarea { width: 100%; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 15px; padding: 14px 16px; }
+input:focus, textarea:focus { border-color: var(--red); box-shadow: 0 0 0 3px #d2042d1a; }
 textarea { resize: vertical; }
 h1, h2, h3, p { margin: 0; }
-h1, h2 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; }
+h1, h2, h3 { font-family: "Fredoka Variable", "Nunito Variable", sans-serif; font-weight: 600; letter-spacing: -.02em; }
 img, video { display: block; max-width: 100%; }
 a { color: inherit; }
 ::selection { color: #fff; background: var(--red); }
