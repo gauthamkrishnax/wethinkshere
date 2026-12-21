@@ -173,9 +173,7 @@ and complete real-phone checks first:
    ID. Choose rate-limit namespace IDs unique to this app in your account.
 4. Confirm R2 public access is disabled: no public `r2.dev` access and no public
    custom bucket domain. Use the Worker binding, not browser credentials.
-5. Apply migrations with
-   `pnpm exec wrangler d1 migrations apply DB --env production --remote`.
-6. Set the production password verifier and public login hint together without
+5. Set the production password verifier and public login hint together without
    putting the password in shell history or a configuration file:
    ```sh
    node scripts/password.mjs --secrets | pnpm exec wrangler secret bulk --env production
@@ -183,15 +181,24 @@ and complete real-phone checks first:
    Leave the hint blank to remove it and use the generic prompt. Use `node`
    directly for this pipeline so stdout contains only the JSON payload.
    Wrangler updates production Worker secrets; run this only when authorized.
-7. Run `pnpm test`, `pnpm build`, `pnpm lint`, then bundle production configuration
-   with `pnpm exec wrangler deploy --env production --dry-run`.
-8. When authorized, deploy using
-   `pnpm exec wrangler deploy --env production` and attach the app's HTTPS domain.
-   Keep the frontend and API on the same origin.
-9. Verify logged-out access, cookies, sessions, uploads, previews, seeking,
+6. To enable GitHub CI/CD, add repository Actions secrets named
+   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Scope the API token to this
+   account and grant only the permissions needed to deploy Workers, apply D1
+   migrations, and access the configured R2 bucket. Keep
+   `PASSWORD_VERIFIER` and `PASSWORD_HINT` in Cloudflare Worker Secrets; they
+   are not needed by GitHub.
+   The workflows run checks on pull requests and pushes to `master`; every push
+   to `master` automatically validates the production bundle, applies pending
+   D1 migrations, and deploys the Worker. There is no manual approval pause.
+   Deployments fail before migrations if the production D1 ID is still the
+   placeholder. Migrations run before the new Worker version, so keep schema
+   changes backward-compatible with the currently deployed code.
+7. Once authorized and configured, merge to `master` to deploy. Attach the app's
+   HTTPS domain and keep the frontend and API on the same origin.
+8. Verify logged-out access, cookies, sessions, uploads, previews, seeking,
    deletion, scheduled cleanup, and rate limiting on the real deployment.
-10. Configure available Cloudflare usage/billing notifications and a suitable
-    Workers spending limit. Alerts are not a guaranteed hard spending cap.
+9. Configure available Cloudflare usage/billing notifications and a suitable
+   Workers spending limit. Alerts are not a guaranteed hard spending cap.
 
 ### Rotation, recovery, and backups
 
