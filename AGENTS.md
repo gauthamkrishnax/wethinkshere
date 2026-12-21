@@ -1,0 +1,114 @@
+# Agent guidance
+
+## Project and source of truth
+
+WeThinksHere is a private couples space for two people. Phase 1 is a photo and
+short-video wall with one shared password, no usernames, and no uploader identity.
+
+Read the [approved phase-1 design](docs/superpowers/specs/2026-12-21-couples-media-wall-design.md)
+before working on authentication, storage, uploads, or the wall. It defines
+scope, architecture, lifecycle rules, and acceptance criteria.
+
+The repository currently contains a React, TypeScript, and Vite starter.
+Cloudflare infrastructure and media features are planned, not implemented.
+Do not treat the design document as evidence that these features exist, or as
+authorization to implement beyond the user's current request.
+
+## Local workflow
+
+Use pnpm and keep `pnpm-lock.yaml` consistent with dependency changes.
+Existing commands from `package.json`:
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Start the Vite development server |
+| `pnpm build` | Run TypeScript project checks and build with Vite |
+| `pnpm lint` | Run Oxlint |
+| `pnpm preview` | Preview the frontend production build |
+
+There is currently no test script or Cloudflare deployment command. Do not invent
+one or claim that Vite preview validates Worker, D1, or R2 behavior.
+
+## Approved Cloudflare architecture
+
+- Keep the React/Vite frontend; use Workers Static Assets and a same-origin
+  Worker API.
+- Use D1 for sessions and the media catalogue.
+- Use a private R2 bucket for selected media and thumbnails/posters.
+- Use Worker bindings for server-side resource access and Worker Secrets for
+  secrets. Never expose Cloudflare credentials to the browser.
+- Disable public R2 access. A public app shell is acceptable; a public catalogue
+  or media URL is not.
+- Keep development and production resources separate.
+
+## Authentication and privacy invariants
+
+- Use the shared-password model, not individual accounts or identity tracking.
+- Verify passwords server-side using an established password-hashing
+  implementation; store only the verifier as a secret.
+- Use random opaque session tokens, store only their hashes in D1, and give
+  sessions an absolute 30-day lifetime.
+- Use host-only `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` cookies.
+  Do not store authentication tokens in local storage.
+- Logout revokes the current session; password rotation invalidates all sessions.
+- Rate-limit login attempts and validate origins for state-changing requests.
+- Authenticate every catalogue and media operation, including thumbnails,
+  video Range requests, and `HEAD`.
+- Default protected responses to `Cache-Control: private, no-store`; do not
+  introduce public or offline caches for private media.
+- Never commit secrets or log passwords, tokens, cookies, or private media bodies.
+
+## Media and upload invariants
+
+- Optimize photos in the browser: maximum 2,560-pixel longest edge, no upscaling,
+  correct orientation, and preserved transparency where appropriate.
+- Start near 85% encoder quality and approximately 480-pixel thumbnails; verify
+  visual quality rather than treating encoder settings as a quality guarantee.
+- Video optimization is optional and capability-gated. Preserve audio,
+  orientation, and aspect ratio.
+- Make failures explicit. Offer a supported original upload only with the user's
+  knowledge; never silently replace a failed optimization with an original upload.
+- Explain unsupported formats. R2 does not transcode files or guarantee playback.
+- Store one selected media version plus its preview, not both original and
+  optimized media. Never modify or delete the user's local source file.
+- Stream authenticated uploads through the Worker into R2; do not buffer whole
+  videos in Worker memory.
+- Enforce uploaded-photo limits of 25,000,000 bytes and uploaded-video limits of
+  80,000,000 bytes server-side, with separate small preview limits.
+- Validate file signatures and allowed formats, not just client MIME declarations.
+  Reject active formats such as HTML and SVG.
+- Generate object keys server-side; never trust supplied filenames as paths.
+- Use pending, ready, and deleting states. Only ready records appear in the wall
+  or can be retrieved.
+- Finalize only after required objects are validated. Make retries safe and
+  prevent overwriting finalized media.
+- Handle partial R2/D1 failures explicitly. Repeated cleanup must not delete ready
+  media; reconcile stale pending uploads and incomplete deletions.
+- Support correct video Range responses without bypassing authentication.
+
+## Scope and implementation practices
+
+- Keep changes surgical, typed, and consistent with existing code.
+- Surface actionable errors; avoid silent failures and success-shaped fallbacks.
+- Keep the wall mobile-first, paginate the catalogue, lazy-load thumbnails, and
+  avoid autoplaying full videos in the grid.
+- Do not add accounts, albums, public sharing, AI features, Cloudflare Stream,
+  heavyweight FFmpeg/WASM, or large-file resumable uploads unless requested.
+- Do not describe this service as end-to-end encrypted, an original-media backup,
+  or guaranteed to remain free.
+- Update directly related documentation when behavior or setup changes.
+- Do not deploy, change production resources, or rotate secrets without explicit
+  user authorization.
+
+## Verification
+
+- For code changes, run the smallest relevant checks and run `pnpm build` and
+  `pnpm lint` as appropriate before claiming completion.
+- Add focused tests for introduced behavior, particularly authentication,
+  size boundaries, upload lifecycle, cleanup, and private Range delivery.
+- Validate Cloudflare integrations in a Workers-compatible local environment;
+  frontend-only checks are not sufficient.
+- Check photo orientation, video audio/playback/seeking, and optimization
+  fallbacks on both users' actual phones before production release.
+- Documentation-only changes do not require application builds or linting.
+- Report which checks ran and any limitations; never claim unrun checks passed.
