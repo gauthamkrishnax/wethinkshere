@@ -1,35 +1,241 @@
-# React + TypeScript + Vite
+# WeThinksHere
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A private photo and short-video wall for two people. One shared password, no
+usernames, no uploader identity. React/Vite frontend, Cloudflare Worker API,
+D1 catalogue/sessions, and a private R2 bucket.
 
-Currently, two official plugins are available:
+See the [approved design](docs/superpowers/specs/2026-12-21-couples-media-wall-design.md)
+and [agent guidance](AGENTS.md). Use the palette in [design.md](design.md).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Local setup
 
-## React Compiler
+Use Node.js 22.22+ and pnpm. Run these commands from this checkout:
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
-
-Note: This will impact Vite dev & build performances.
-You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```sh
+pnpm install
+pnpm auth:setup
+pnpm db:local
+pnpm dev:worker
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Password setup prompts without echoing the password and creates a git-ignored
+`.dev.vars` with restrictive file permissions. Use 5-256 characters. It refuses
+to overwrite an existing file. Never commit or share this file.
+To set or change the optional local login hint, add a line like
+`PASSWORD_HINT="A clue for the two of us"` to `.dev.vars` and restart the Worker.
+The hint is visible before login; never put the password in it.
+
+Open the localhost URL printed by Wrangler, normally `http://localhost:8787`.
+Use `localhost` rather than a LAN IP: browsers treat secure cookies differently
+on insecure remote origins. Real-phone testing requires a trusted HTTPS setup.
+
+Wrangler emulates D1 and R2 locally under `.wrangler/`. The all-zero database IDs
+in the checked-in configuration are **local placeholders**, not real resources.
+Local setup does not create remote resources or deploy anything.
+
+For frontend hot reload, first build and initialize the database as above, then
+run these in separate terminals:
+
+```sh
+pnpm dev:api
+pnpm dev
+```
+
+Vite proxies `/api` to the local Worker. The full-stack command `dev:worker`
+serves a built frontend; rebuild/restart it after frontend changes.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Vite frontend with an API proxy to localhost:8787 |
+| `pnpm dev:api` | Local Worker/D1/R2; requires an existing frontend build |
+| `pnpm dev:worker` | Build and serve the full app locally with Wrangler |
+| `pnpm auth:setup` | Create the local shared-password verifier interactively |
+| `pnpm db:local` | Apply D1 migrations to local storage only |
+| `pnpm test` | Run integration/policy tests in the Workers runtime |
+| `pnpm check:worker` | Type-check the Worker and its tests |
+| `pnpm build` | Check frontend/Worker types and build the frontend |
+| `pnpm lint` | Run Oxlint |
+| `pnpm deploy:check` | Build and bundle the Worker without deploying |
+| `pnpm preview` | Frontend preview only; not a Worker integration environment |
+
+Tests use isolated, emulated D1/R2 and a public test-only password fixture, never
+your local password or remote resources.
+
+## Authentication and privacy
+
+- The Worker checks an established PBKDF2-SHA256 verifier with 600,000 iterations
+  and a random salt. The verifier stays in Worker secrets. The optional
+  `PASSWORD_HINT` is also configured as a Worker secret, but the login screen
+  displays it publicly. If unset, the screen says “Shared password.”
+- Use a Workers plan with sufficient CPU, normally **Workers Paid**. Do not lower
+  the hashing cost to fit the Free plan's CPU allowance. Local tests do not
+  establish production CPU usage; measure it before release.
+- Random opaque sessions have an absolute 30-day lifetime. D1 stores only token
+  hashes, not raw tokens.
+- The host-only cookie is `Secure`, `HttpOnly`, `SameSite=Strict`, and `Path=/`.
+- Logout revokes the current session. A changed verifier automatically
+  invalidates sessions issued under the old verifier.
+- Login attempts are limited to approximately five per minute per IP per
+  Cloudflare location. This is not a strict global attempt cap.
+- Except for login and the read-only login hint, API operations require
+  authentication, including previews, media `HEAD`, and Range delivery.
+  State-changing requests require a matching Origin.
+- Protected responses are `private, no-store`. R2 objects are not public URLs.
+- Request observability is disabled in the configuration. Never add logging of
+  passwords, tokens, cookies, or private media bodies.
+
+From the app, anyone with the shared password can view, upload, download, and delete.
+This is not end-to-end encryption; Cloudflare and the account operator control
+the server-side resources. Logout cannot erase already downloaded files.
+
+## Media behavior
+
+### Photos
+
+The browser decodes and orients photos, limits their longest edge to 2,560 pixels
+without upscaling, starts at approximately 85% encoder quality, and creates a
+480-pixel preview. WebP retains transparency; browsers without WebP encoding can
+return PNG. These are starting settings, not a visual-quality guarantee.
+
+JPEG, PNG, and WebP uploads are supported. HEIC/HEIF and AVIF sources are converted
+only when the browser can decode them. Unsupported formats fail with conversion
+guidance. Source photos over 100 MB or 60 megapixels are rejected for browser
+memory safety.
+
+An already small original, or a supported original after a preparation failure,
+requires explicit consent. Its original metadata, including location, may remain.
+Browser re-encoding is not a forensic metadata-removal guarantee.
+
+### Videos
+
+MP4 and WebM files must be playable on the uploading browser. MP4 container
+recognition does not guarantee codec support on another device. Prefer H.264/AAC
+MP4 for interoperability; convert MOV/unsupported HEVC before uploading.
+
+The app generates a poster and lets you preview the video before upload.
+For a supported original up to 80 MB, select **Add original**; original metadata
+may remain. For larger videos, compatible browsers try making a smaller copy of
+clips up to two minutes. If it cannot make a playable copy under the upload
+limit, trim or convert the clip first.
+
+Microsoft Dev Tunnels have a separate 16 MB request limit. A video under
+80 MB can still get HTTP 413 through a tunnel; trim or compress it before
+uploading there, or test directly against the local app.
+
+### Limits and lifecycle
+
+The upload form and viewer do not offer caption controls, and the viewer does
+not show upload dates. Existing caption metadata and timestamps are retained.
+
+- Selected uploaded photo: **25,000,000 bytes** maximum.
+- Selected uploaded video: **80,000,000 bytes** maximum.
+- Each preview/poster: **1,000,000 bytes** maximum.
+- Optional API caption metadata: 500 characters maximum.
+- One selected media version plus one preview is stored. Local sources are never
+  changed or deleted. Keep important originals elsewhere.
+
+The Worker validates lengths, MIME allowlists, and file signatures, then streams
+into R2 without buffering whole videos. Signature checks identify supported
+containers; they are not full codec decoding or malware scanning.
+
+Only finalized `ready` records are visible. Unique per-attempt object keys and
+conditional D1 claims prevent finalization races and ready-file overwrites.
+Initiation/finalization retries are idempotent. Explicit cancellation only
+deletes pending uploads, never a published memory.
+An ambiguous D1 response can report failure even after a write committed.
+Recovery preserves attached objects and conditionally revokes an uncommitted
+upload claim before deleting anything. Retry before discarding the upload.
+
+Deleting a memory first hides it, then removes its objects. A failed storage
+operation leaves a retryable tombstone. Daily cleanup at 03:17 UTC retries
+deletions, removes pending uploads older than 24 hours, clears expired sessions,
+and sweeps unreferenced objects older than 24 hours. Depending on schedule, stale
+data may remain for roughly 48 hours; interrupted late writes may need a later
+sweep. R2/D1 are not one atomic transaction.
+
+The wall loads more memories as you scroll sideways and stops at the end
+without repeating them. It uses cursor pagination, virtualized gallery pages,
+lazy previews, no video-grid autoplay, and authenticated single-range video
+delivery. Unsupported/multiple/unsatisfiable
+ranges return 416; valid ranges return 206. `HEAD` returns full object metadata.
+
+## Production setup: operator action required
+
+**Nothing is deployed by local setup.** Do not run these steps until authorized,
+and complete real-phone checks first:
+
+1. Authenticate Wrangler to your own Cloudflare account.
+2. Create separate production D1/R2 resources, using the names under
+   `env.production` in `wrangler.jsonc`; never reuse local/development resources.
+3. Replace the production all-zero `database_id` with the actual production D1
+   ID. Choose rate-limit namespace IDs unique to this app in your account.
+4. Confirm R2 public access is disabled: no public `r2.dev` access and no public
+   custom bucket domain. Use the Worker binding, not browser credentials.
+5. Set the production password verifier and public login hint together without
+   putting the password in shell history or a configuration file:
+   ```sh
+   node scripts/password.mjs --secrets | pnpm exec wrangler secret bulk --env production
+   ```
+   Leave the hint blank to remove it and use the generic prompt. Use `node`
+   directly for this pipeline so stdout contains only the JSON payload.
+   Wrangler updates production Worker secrets; run this only when authorized.
+6. To enable GitHub CI/CD, add repository Actions secrets named
+   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Scope the API token to this
+   account and grant only the permissions needed to deploy Workers, apply D1
+   migrations, and access the configured R2 bucket. Keep
+   `PASSWORD_VERIFIER` and `PASSWORD_HINT` in Cloudflare Worker Secrets; they
+   are not needed by GitHub.
+   The workflows run checks on pull requests and pushes to `master`; every push
+   to `master` automatically validates the production bundle, applies pending
+   D1 migrations, and deploys the Worker. There is no manual approval pause.
+   Deployments fail before migrations if the production D1 ID is still the
+   placeholder. Migrations run before the new Worker version, so keep schema
+   changes backward-compatible with the currently deployed code.
+7. Once authorized and configured, merge to `master` to deploy. Attach the app's
+   HTTPS domain and keep the frontend and API on the same origin.
+8. Verify logged-out access, cookies, sessions, uploads, previews, seeking,
+   deletion, scheduled cleanup, and rate limiting on the real deployment.
+9. Configure available Cloudflare usage/billing notifications and a suitable
+   Workers spending limit. Alerts are not a guaranteed hard spending cap.
+
+### Rotation, recovery, and backups
+
+To rotate the shared password and hint together, repeat the authorized bulk
+secret pipeline above. A changed verifier invalidates existing sessions, so
+both people must unlock again. Changing only `PASSWORD_HINT` does not affect
+sessions. There is no public recovery flow; the Cloudflare account operator
+controls reset.
+
+For cleanup recovery, inspect pending/deleting metadata without exposing media
+or credentials. Restore connectivity/bindings and let the next scheduled cleanup
+retry, or retry deletion through the authenticated wall. Never bulk-delete R2
+objects based on an old catalogue export; ready media must remain protected.
+
+Maintain independent backups outside the repository and outside this live
+bucket. An operator can export the catalogue to an encrypted backup location:
+
+```sh
+pnpm exec wrangler d1 export DB --env production --remote --output /secure-backups/wethinkshere.sql
+```
+
+Use a private S3-compatible backup tool to copy selected media and previews,
+retaining catalogue object keys; keep any backup credentials out of source
+control. For individual recovery, Wrangler supports `r2 object get` into a
+private local destination. Test restoring both the catalogue and its referenced
+objects into separate resources before relying on backups. Stored selected
+versions cannot recreate originals discarded by browser optimization.
+
+## Release checklist
+
+- [ ] Check orientation/transparency and actual visual quality on representative
+      photos from both phones.
+- [ ] Check original video playback, audio, orientation, aspect ratio, and
+      seeking on both phones, including cross-device uploads.
+- [ ] Check local/protected response behavior over trusted HTTPS.
+- [ ] Verify production CPU use for password verification and selected plan.
+- [ ] Verify public R2 access is disabled and independent backups can be restored.
+
+Do not claim universal codec compatibility, guaranteed free operation,
+end-to-end encryption, or original-media backup.

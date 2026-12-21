@@ -5,16 +5,29 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && pnpm check:worker && vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:worker": "pnpm build && wrangler dev --env \"\"",
+    "dev:api": "wrangler dev --env \"\" --port 8787",
+    "db:local": "wrangler d1 migrations apply DB --env \"\" --local",
+    "auth:setup": "node scripts/password.mjs",
+    "test": "vitest run",
+    "check:worker": "tsc -p tsconfig.worker.json",
+    "deploy:check": "pnpm build && wrangler deploy --env \"\" --dry-run"
   },
   "dependencies": {
+    "@fontsource-variable/fredoka": "^5.3.1",
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@noble/hashes": "2.4.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-photo-album": "3.6.2"
   },
   "devDependencies": {
     "@babel/core": "^7.29.19",
+    "@cloudflare/vitest-plugin": "1.10.1",
+    "@cloudflare/workers-types": "5.20261129.1",
     "@rolldown/plugin-babel": "^0.3.2",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^26.6.12",
@@ -24,6 +37,8 @@
     "babel-plugin-react-compiler": "^1.0.0",
     "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
-    "vite": "^8.4.3"
+    "vite": "^8.4.3",
+    "vitest": "^5.1.2",
+    "wrangler": "4.169.1"
   }
 }

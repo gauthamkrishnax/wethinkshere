@@ -1,0 +1,154 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Catalogue, MediaItem } from '../../shared/media'
+import { api } from '../api'
+import { shuffleMemories } from '../gallery-layout'
+import { Brand } from './Brand'
+import { MemoryGallery } from './MemoryGallery'
+import { UploadPanel } from './UploadPanel'
+
+function Viewer({ item, onClose, onDeleted }: {
+  item: MediaItem; onClose(): void; onDeleted(): void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    const element = dialog.current!
+    element.showModal()
+    return () => element.close()
+  }, [])
+
+  async function remove() {
+    if (!window.confirm('Delete this memory and its preview? This cannot be undone. Your local original is not affected.')) return
+    setBusy(true)
+    setError('')
+    try {
+      await api(`/api/media/${item.id}`, { method: 'DELETE' })
+      onDeleted()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Deletion failed. Please retry.')
+    } finally { setBusy(false) }
+  }
+
+  return <dialog ref={dialog} className="viewer" onClose={() => { if (!dialog.current?.open) onClose() }} aria-label="Memory viewer">
+    <div className="viewer-toolbar">
+      <button className="icon-button viewer-close" onClick={() => dialog.current?.close()} aria-label="Close memory viewer" autoFocus>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="m6 6 12 12M18 6 6 18" />
+        </svg>
+      </button>
+    </div>
+    <div className="viewer-media">
+      {item.kind === 'photo'
+        ? <img src={item.url} alt={item.caption || 'Shared photo'} onError={() => setError('This photo could not be loaded. Check your connection or unlock your space again.')} />
+        : <video src={item.url} poster={item.previewUrl} controls playsInline preload="metadata" onError={() => setError('This video could not be played. Check your session, connection, and browser codec support.')} />}
+    </div>
+    <div className="viewer-detail">
+      <div className="viewer-actions">
+        <a className="text-button viewer-download" href={item.url} download={item.filename}>Download</a>
+        <button className="text-button viewer-delete" onClick={remove} disabled={busy}>Delete memory</button>
+      </div>
+      {error && <p className="error-message" role="alert">{error}</p>}
+    </div>
+  </dialog>
+}
+
+export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: boolean }) {
+  const [batches, setBatches] = useState<MediaItem[][]>([])
+  const [cursor, setCursor] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [error, setError] = useState('')
+  const [paginationError, setPaginationError] = useState('')
+  const [revision, setRevision] = useState(0)
+  const [showUpload, setShowUpload] = useState(false)
+  const [selected, setSelected] = useState<MediaItem | null>(null)
+  const [notice, setNotice] = useState('')
+  const currentRequest = useRef<AbortController | null>(null)
+  const pendingBatch = useRef<AbortSignal | null>(null)
+  const hasItems = batches.some(batch => batch.length > 0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    currentRequest.current = controller
+    api<Catalogue>('/api/media', { signal: controller.signal }).then(page => {
+      if (controller.signal.aborted) return
+      setBatches(page.items.length ? [shuffleMemories(page.items)] : [])
+      setCursor(page.nextCursor)
+    }).catch(failure => {
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'The wall could not be loaded.')
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [revision])
+
+  function refresh() {
+    currentRequest.current?.abort()
+    setLoading(true)
+    setLoadingMore(false)
+    setError('')
+    setPaginationError('')
+    setBatches([])
+    setCursor(null)
+    setRevision(value => value + 1)
+  }
+
+  const loadMore = useCallback(async () => {
+    const signal = currentRequest.current?.signal
+    if (!cursor || !signal || signal.aborted || pendingBatch.current === signal) return
+    pendingBatch.current = signal
+    setLoadingMore(true)
+    setPaginationError('')
+    try {
+      const page = await api<Catalogue>(`/api/media?cursor=${encodeURIComponent(cursor)}`, { signal })
+      if (signal.aborted) return
+      if (page.nextCursor === cursor) throw new Error('The catalogue did not advance. Retry loading memories.')
+      const batch = shuffleMemories(page.items)
+      setBatches(previous => {
+        const ids = new Set(previous.flatMap(items => items.map(item => item.id)))
+        const unique = batch.filter(item => {
+          if (ids.has(item.id)) return false
+          ids.add(item.id)
+          return true
+        })
+        return unique.length ? [...previous, unique] : previous
+      })
+      setCursor(page.nextCursor)
+    } catch (failure) {
+      if (!signal.aborted) setPaginationError(failure instanceof Error ? failure.message : 'More memories could not be loaded.')
+    } finally {
+      if (pendingBatch.current === signal) pendingBatch.current = null
+      if (!signal.aborted) setLoadingMore(false)
+    }
+  }, [cursor])
+
+  return <main className="wall">
+    <header className="wall-heading">
+      <Brand />
+      <div className="wall-controls">
+        <button className="text-button" onClick={onLogout} disabled={loggingOut}>{loggingOut ? 'Logging out...' : 'Log out'}</button>
+        <button className="primary-button add-button" onClick={() => setShowUpload(true)} disabled={showUpload} aria-label="Add a memory"><span aria-hidden="true">+</span></button>
+      </div>
+    </header>
+    {showUpload && <UploadPanel onClose={() => setShowUpload(false)} onComplete={() => {
+      setShowUpload(false)
+      setNotice('A little moment saved.')
+      refresh()
+    }} />}
+    {notice && <p role="status" className="success-message">{notice}<button className="text-button" onClick={() => setNotice('')} aria-label="Dismiss notification">x</button></p>}
+    {error && <div className="error-message" role="alert">{error} <button className="text-button" onClick={refresh}>Reload wall</button></div>}
+    {loading && <div className="wall-state" role="status">Loading...</div>}
+    {!loading && !error && !showUpload && !hasItems && !cursor &&
+      <button className="empty-wall" onClick={() => setShowUpload(true)}><span aria-hidden="true">+</span> Add the first memory</button>}
+    {(hasItems || cursor) && <MemoryGallery batches={batches}
+      onNearEnd={cursor && !loadingMore && !paginationError && !showUpload && !selected ? loadMore : undefined} onOpen={setSelected} />}
+    {loadingMore && <p className="pagination-status fine-print" role="status">Loading more memories...</p>}
+    {paginationError && <div className="pagination-status error-message">
+      <span role="alert">{paginationError}</span> <button className="text-button" onClick={loadMore}>Retry</button>
+    </div>}
+    {selected && <Viewer key={selected.id} item={selected} onClose={() => setSelected(null)} onDeleted={() => {
+      setBatches(previous => previous.map(batch => batch.filter(item => item.id !== selected.id)))
+      setSelected(null)
+      setNotice('Memory deleted. Your local original is unchanged.')
+    }} />}
+  </main>
+}

@@ -1,0 +1,51 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wethinkshere-dev",
+  "send_metrics": false,
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-27",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "wethinkshere-dev",
+    "database_id": "00000000-0000-0000-0000-000000000000",
+    "migrations_dir": "migrations"
+  }],
+  "r2_buckets": [{
+    "binding": "MEDIA",
+    "bucket_name": "wethinkshere-dev-media"
+  }],
+  "ratelimits": [{
+    "name": "LOGIN_LIMITER",
+    "namespace_id": "1001",
+    "simple": { "limit": 5, "period": 60 }
+  }],
+  "triggers": { "crons": ["17 3 * * *"] },
+  "observability": { "enabled": false },
+  "env": {
+    "production": {
+      "name": "wethinkshere",
+      "d1_databases": [{
+        "binding": "DB",
+        "database_name": "wethinkshere-production",
+        "database_id": "00000000-0000-0000-0000-000000000000",
+        "migrations_dir": "migrations"
+      }],
+      "r2_buckets": [{
+        "binding": "MEDIA",
+        "bucket_name": "wethinkshere-production-media"
+      }],
+      "ratelimits": [{
+        "name": "LOGIN_LIMITER",
+        "namespace_id": "1002",
+        "simple": { "limit": 5, "period": 60 }
+      }]
+    }
+  }
+}
