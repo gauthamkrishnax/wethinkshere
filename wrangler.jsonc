@@ -34,7 +34,7 @@
       "d1_databases": [{
         "binding": "DB",
         "database_name": "wethinkshere-production",
-        "database_id": "00000000-0000-0000-0000-000000000000",
+        "database_id": "2ddeaa89-4671-48fc-8aae-482840aa6ee4",
         "migrations_dir": "migrations"
       }],
       "r2_buckets": [{
