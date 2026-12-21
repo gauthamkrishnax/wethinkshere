@@ -9,10 +9,10 @@ Read the [approved phase-1 design](docs/superpowers/specs/2026-12-21-couples-med
 before working on authentication, storage, uploads, or the wall. It defines
 scope, architecture, lifecycle rules, and acceptance criteria.
 
-The repository currently contains a React, TypeScript, and Vite starter.
-Cloudflare infrastructure and media features are planned, not implemented.
-Do not treat the design document as evidence that these features exist, or as
-authorization to implement beyond the user's current request.
+The repository implements the React/Vite wall and a locally testable Worker,
+D1, and R2 integration. Production resource creation, deployment, and acceptance
+on both users' phones require explicit operator action. See `README.md` for setup
+and limitations; do not infer production readiness from local tests.
 
 ## Local workflow
 
@@ -21,13 +21,20 @@ Existing commands from `package.json`:
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm dev` | Start the Vite development server |
-| `pnpm build` | Run TypeScript project checks and build with Vite |
+| `pnpm dev` | Start Vite with an API proxy to the local Worker |
+| `pnpm dev:worker` | Build and serve the full app in Wrangler locally |
+| `pnpm dev:api` | Start the local Worker API against an existing frontend build |
+| `pnpm auth:setup` | Interactively create a local verifier in ignored `.dev.vars` |
+| `pnpm db:local` | Apply local D1 migrations |
+| `pnpm test` | Run Workers-compatible integration and preparation-policy tests |
+| `pnpm build` | Check frontend/Worker types and build with Vite |
 | `pnpm lint` | Run Oxlint |
+| `pnpm deploy:check` | Build and bundle the Worker without deploying |
 | `pnpm preview` | Preview the frontend production build |
 
-There is currently no test script or Cloudflare deployment command. Do not invent
-one or claim that Vite preview validates Worker, D1, or R2 behavior.
+Do not claim that Vite preview validates Worker, D1, or R2 behavior. Tests use
+local emulated resources, not production. Do not replace placeholder production
+database IDs or set production secrets without authorization.
 
 ## Approved Cloudflare architecture
 

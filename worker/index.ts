@@ -1,0 +1,41 @@
+import type { Env } from './env'
+import { login, logout, requireSession } from './auth'
+import { checkOrigin, HttpError, json, protectResponse } from './http'
+import { mediaRoute } from './media'
+import { cleanup } from './cleanup'
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const path = new URL(request.url).pathname
+    const isApi = path === '/api' || path.startsWith('/api/')
+    try {
+      if (!isApi) return protectResponse(await env.ASSETS.fetch(request), request, false)
+      let response: Response
+      if (path === '/api/login' && request.method === 'POST') {
+        checkOrigin(request)
+        response = await login(request, env)
+      } else {
+        await requireSession(request, env)
+        if (!['GET', 'HEAD'].includes(request.method)) checkOrigin(request)
+        if (path === '/api/session' && request.method === 'GET') {
+          response = json({ authenticated: true })
+        } else if (path === '/api/logout' && request.method === 'POST') {
+          response = await logout(request, env)
+        } else {
+          response = await mediaRoute(request, env)
+        }
+      }
+      return protectResponse(response, request, true)
+    } catch (error) {
+      if (!(error instanceof HttpError)) {
+        console.error('Worker request failed.', { name: error instanceof Error ? error.name : 'UnknownError' })
+      }
+      return protectResponse(json({
+        error: error instanceof HttpError ? error.message : 'Something went wrong. Please retry; if it continues, contact the site operator.',
+      }, error instanceof HttpError ? error.status : 500), request, true)
+    }
+  },
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    await cleanup(env)
+  },
+}

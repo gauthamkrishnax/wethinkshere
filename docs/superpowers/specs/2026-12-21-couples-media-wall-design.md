@@ -1,7 +1,7 @@
 # Phase 1: Private couples media wall
 
 Date: 2026-12-21
-Status: Design approved; implementation not started.
+Status: Implemented locally; production deployment and real-phone acceptance pending.
 
 ## Goal
 
@@ -10,8 +10,8 @@ Cloudflare. Use one shared password without usernames, individual accounts, or
 tracking who uploaded each item.
 
 Keep the existing React, TypeScript, and Vite frontend. This document records the
-approved architecture, implementation sequence, and acceptance criteria; it does
-not authorize implementation.
+approved architecture, implementation sequence, and acceptance criteria. The
+user subsequently authorized implementation, not production deployment.
 
 ## Scope
 
