@@ -65,13 +65,17 @@ your local password or remote resources.
 
 ## Authentication and privacy
 
-- The Worker checks an established PBKDF2-SHA256 verifier with 600,000 iterations
-  and a random salt. The verifier stays in Worker secrets. The optional
+- The Worker checks the password with HMAC-SHA256 (Web Crypto) under a random
+  256-bit key. The key and expected MAC form the verifier, which stays in Worker
+  secrets. The optional
   `PASSWORD_HINT` is also configured as a Worker secret, but the login screen
   displays it publicly. If unset, the screen says “Shared password.”
-- Use a Workers plan with sufficient CPU, normally **Workers Paid**. Do not lower
-  the hashing cost to fit the Free plan's CPU allowance. Local tests do not
-  establish production CPU usage; measure it before release.
+- This is a deliberately fast check so login fits the Workers Free CPU limit
+  (a 600,000-iteration PBKDF2 exceeded it with error 1102). It is not a slow
+  password hash: protection relies on the verifier staying secret and on the
+  login rate limit. If the verifier ever leaks, a short password can be guessed
+  offline quickly, so use a long passphrase and rotate it if the Cloudflare
+  account may be compromised.
 - Random opaque sessions have an absolute 30-day lifetime. D1 stores only token
   hashes, not raw tokens.
 - The host-only cookie is `Secure`, `HttpOnly`, `SameSite=Strict`, and `Path=/`.

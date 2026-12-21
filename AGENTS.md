@@ -51,8 +51,9 @@ database IDs or set production secrets without authorization.
 ## Authentication and privacy invariants
 
 - Use the shared-password model, not individual accounts or identity tracking.
-- Verify passwords server-side using an established password-hashing
-  implementation; store only the verifier as a secret.
+- Verify passwords server-side with the keyed HMAC-SHA256 verifier (Web Crypto),
+  chosen to fit the Workers Free CPU limit; store only the verifier as a secret.
+  Its security depends on verifier secrecy and login rate limiting.
 - Use random opaque session tokens, store only their hashes in D1, and give
   sessions an absolute 30-day lifetime.
 - Use host-only `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` cookies.
