@@ -4,6 +4,31 @@ import { Brand } from './components/Brand'
 import { Wall } from './components/Wall'
 import './App.css'
 
+function PasswordField({ password, onChange, disabled }: {
+  password: string; onChange(password: string): void; disabled: boolean
+}) {
+  const [hint, setHint] = useState<string | null>(null)
+  const [hintUnavailable, setHintUnavailable] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api<{ hint: string | null }>('/api/login-hint', { signal: controller.signal }).then(({ hint }) => {
+      if (!controller.signal.aborted) setHint(hint)
+    }).catch(() => {
+      if (!controller.signal.aborted) setHintUnavailable(true)
+    })
+    return () => controller.abort()
+  }, [])
+
+  const prompt = hint ?? 'Shared password'
+  return <>
+    <label className="sr-only" htmlFor="password">{prompt}</label>
+    <input id="password" type="password" autoComplete="current-password" required maxLength={256} value={password}
+      onChange={event => onChange(event.target.value)} placeholder={prompt} disabled={disabled} />
+    {hintUnavailable && <p className="fine-print" role="status">The password hint couldn't load. You can still unlock your space.</p>}
+  </>
+}
+
 export default function App() {
   const [phase, setPhase] = useState<'loading' | 'locked' | 'ready' | 'problem'>('loading')
   const [password, setPassword] = useState('')
@@ -83,8 +108,7 @@ export default function App() {
           <p className="error-message" role="alert">{error}</p>
           <button className="primary-button" onClick={() => { setError(''); setPhase('loading'); setAttempt(value => value + 1) }}>Try again</button>
         </div> : <form className="login-card" onSubmit={unlock}>
-          <label className="sr-only" htmlFor="password">Color of your dress on our first date</label>
-          <input id="password" type="password" autoComplete="current-password" required maxLength={256} value={password} onChange={event => setPassword(event.target.value)} placeholder="Color of your dress on our first date" disabled={busy} />
+          <PasswordField password={password} onChange={setPassword} disabled={busy} />
           <button className="primary-button" type="submit" disabled={busy || !password}>{busy ? 'Unlocking...' : 'Unlock'}</button>
           {error && <p className="error-message" role="alert">{error}</p>}
         </form>}

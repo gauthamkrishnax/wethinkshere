@@ -6,6 +6,7 @@ export interface Env {
   ASSETS: Fetcher
   LOGIN_LIMITER: RateLimit
   PASSWORD_VERIFIER: string
+  PASSWORD_HINT?: string
 }
 
 export interface MediaRow {

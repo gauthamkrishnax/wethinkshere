@@ -21,6 +21,9 @@ pnpm dev:worker
 Password setup prompts without echoing the password and creates a git-ignored
 `.dev.vars` with restrictive file permissions. Use 5-256 characters. It refuses
 to overwrite an existing file. Never commit or share this file.
+To set or change the optional local login hint, add a line like
+`PASSWORD_HINT="A clue for the two of us"` to `.dev.vars` and restart the Worker.
+The hint is visible before login; never put the password in it.
 
 Open the localhost URL printed by Wrangler, normally `http://localhost:8787`.
 Use `localhost` rather than a LAN IP: browsers treat secure cookies differently
@@ -63,7 +66,9 @@ your local password or remote resources.
 ## Authentication and privacy
 
 - The Worker checks an established PBKDF2-SHA256 verifier with 600,000 iterations
-  and a random salt. Only the verifier is stored as a Worker secret.
+  and a random salt. The verifier stays in Worker secrets. The optional
+  `PASSWORD_HINT` is also configured as a Worker secret, but the login screen
+  displays it publicly. If unset, the screen says “Shared password.”
 - Use a Workers plan with sufficient CPU, normally **Workers Paid**. Do not lower
   the hashing cost to fit the Free plan's CPU allowance. Local tests do not
   establish production CPU usage; measure it before release.
@@ -74,13 +79,14 @@ your local password or remote resources.
   invalidates sessions issued under the old verifier.
 - Login attempts are limited to approximately five per minute per IP per
   Cloudflare location. This is not a strict global attempt cap.
-- All API operations, including preview, media `HEAD`, and Range delivery,
-  require authentication. Mutations also require a matching Origin.
+- Except for login and the read-only login hint, API operations require
+  authentication, including previews, media `HEAD`, and Range delivery.
+  State-changing requests require a matching Origin.
 - Protected responses are `private, no-store`. R2 objects are not public URLs.
 - Request observability is disabled in the configuration. Never add logging of
   passwords, tokens, cookies, or private media bodies.
 
-Anyone with the shared password can view, upload, edit captions, and delete.
+From the app, anyone with the shared password can view, upload, download, and delete.
 This is not end-to-end encryption; Cloudflare and the account operator control
 the server-side resources. Logout cannot erase already downloaded files.
 
@@ -109,16 +115,24 @@ recognition does not guarantee codec support on another device. Prefer H.264/AAC
 MP4 for interoperability; convert MOV/unsupported HEVC before uploading.
 
 The app generates a poster and lets you preview the video before upload.
-Supported originals up to 80 MB are uploaded without compression and require
-explicit consent. Original metadata may remain. Trim or convert larger videos
-before uploading.
+For a supported original up to 80 MB, select **Add original**; original metadata
+may remain. For larger videos, compatible browsers try making a smaller copy of
+clips up to two minutes. If it cannot make a playable copy under the upload
+limit, trim or convert the clip first.
+
+Microsoft Dev Tunnels have a separate 16 MB request limit. A video under
+80 MB can still get HTTP 413 through a tunnel; trim or compress it before
+uploading there, or test directly against the local app.
 
 ### Limits and lifecycle
+
+The upload form and viewer do not offer caption controls, and the viewer does
+not show upload dates. Existing caption metadata and timestamps are retained.
 
 - Selected uploaded photo: **25,000,000 bytes** maximum.
 - Selected uploaded video: **80,000,000 bytes** maximum.
 - Each preview/poster: **1,000,000 bytes** maximum.
-- Captions: 500 characters maximum.
+- Optional API caption metadata: 500 characters maximum.
 - One selected media version plus one preview is stored. Local sources are never
   changed or deleted. Keep important originals elsewhere.
 
@@ -141,8 +155,10 @@ and sweeps unreferenced objects older than 24 hours. Depending on schedule, stal
 data may remain for roughly 48 hours; interrupted late writes may need a later
 sweep. R2/D1 are not one atomic transaction.
 
-The wall uses cursor pagination, lazy previews, no video-grid autoplay, and
-authenticated single-range video delivery. Unsupported/multiple/unsatisfiable
+The wall loads more memories as you scroll sideways and stops at the end
+without repeating them. It uses cursor pagination, virtualized gallery pages,
+lazy previews, no video-grid autoplay, and authenticated single-range video
+delivery. Unsupported/multiple/unsatisfiable
 ranges return 416; valid ranges return 206. `HEAD` returns full object metadata.
 
 ## Production setup: operator action required
@@ -159,14 +175,14 @@ and complete real-phone checks first:
    custom bucket domain. Use the Worker binding, not browser credentials.
 5. Apply migrations with
    `pnpm exec wrangler d1 migrations apply DB --env production --remote`.
-6. Set the production password verifier without putting a password in shell
-   history or a configuration file:
+6. Set the production password verifier and public login hint together without
+   putting the password in shell history or a configuration file:
    ```sh
-   node scripts/password.mjs --verifier | pnpm exec wrangler secret put PASSWORD_VERIFIER --env production
+   node scripts/password.mjs --secrets | pnpm exec wrangler secret bulk --env production
    ```
-   Use `node` directly for this pipeline; package-manager script banners must not
-   become part of the secret. This changes a production secret and requires
-   explicit operator authorization.
+   Leave the hint blank to remove it and use the generic prompt. Use `node`
+   directly for this pipeline so stdout contains only the JSON payload.
+   Wrangler updates production Worker secrets; run this only when authorized.
 7. Run `pnpm test`, `pnpm build`, `pnpm lint`, then bundle production configuration
    with `pnpm exec wrangler deploy --env production --dry-run`.
 8. When authorized, deploy using
@@ -179,10 +195,11 @@ and complete real-phone checks first:
 
 ### Rotation, recovery, and backups
 
-To rotate the shared password, repeat the authorized secret-setting pipeline
-above. Every request compares the current verifier version, invalidating
-existing sessions. Both people must unlock again. There is no public recovery
-flow; the Cloudflare account operator controls reset.
+To rotate the shared password and hint together, repeat the authorized bulk
+secret pipeline above. A changed verifier invalidates existing sessions, so
+both people must unlock again. Changing only `PASSWORD_HINT` does not affect
+sessions. There is no public recovery flow; the Cloudflare account operator
+controls reset.
 
 For cleanup recovery, inspect pending/deleting metadata without exposing media
 or credentials. Restore connectivity/bindings and let the next scheduled cleanup

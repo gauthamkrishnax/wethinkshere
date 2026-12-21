@@ -10,8 +10,7 @@ export interface PreparedMedia {
   width: number
   height: number
   duration: number | null
-  sourceSize: number
-  note: string
+  notice?: string
   requiresConsent: boolean
 }
 
@@ -65,8 +64,8 @@ async function preparePhoto(file: File, signal: AbortSignal): Promise<PreparedMe
       if (!isPhotoMime(file.type) || file.size > PHOTO_LIMIT) throw error
       return {
         blob: file, preview, filename: file.name.slice(0, 200), kind: 'photo', mime: file.type,
-        width: bitmap.width, height: bitmap.height, duration: null, sourceSize: file.size,
-        note: 'Photo optimization failed. You can explicitly upload the supported original instead; its metadata, including location, may remain.',
+        width: bitmap.width, height: bitmap.height, duration: null,
+        notice: "We couldn't make a smaller copy. You can still add the original.",
         requiresConsent: true,
       }
     }
@@ -77,11 +76,8 @@ async function preparePhoto(file: File, signal: AbortSignal): Promise<PreparedMe
     return {
       blob, preview, filename: original ? file.name.slice(0, 200) : outputName(file.name, blob.type),
       kind: 'photo', mime: blob.type, width: original ? bitmap.width : full.canvas.width,
-      height: original ? bitmap.height : full.canvas.height, duration: null, sourceSize: file.size,
+      height: original ? bitmap.height : full.canvas.height, duration: null,
       requiresConsent: original,
-      note: original
-        ? 'The original is already small and re-encoding would not save space. Original metadata, including location, may remain.'
-        : 'Resized without upscaling and re-encoded in your browser. The source file stays untouched.',
     }
   } finally {
     bitmap.close()
@@ -126,14 +122,14 @@ async function verifyEncodedVideo(
     probe.src = url
     probe.load()
     await loaded
+    const seek = videoEvent(probe, 'seeked', signal)
+    probe.currentTime = expected.duration / 2
+    await seek
     captured = hasCapture(probe) ? probe.captureStream() : undefined
     verifyVideoEncoding({
       width: probe.videoWidth, height: probe.videoHeight, duration: probe.duration,
       audioTracks: captured?.getAudioTracks().length ?? 0,
     }, expected)
-    const seek = videoEvent(probe, 'seeked', signal)
-    probe.currentTime = probe.duration / 2
-    await seek
   } catch (error) {
     signal.throwIfAborted()
     throw new Error('The browser could not verify playback, audio, or seeking of the compressed video.', { cause: error })
@@ -178,6 +174,7 @@ async function compressVideo(video: HTMLVideoElement, signal: AbortSignal): Prom
     const blob = await new Promise<Blob>((resolve, reject) => {
       const finish = (error?: Error) => {
         clearTimeout(timer)
+        video.removeEventListener('playing', start)
         video.removeEventListener('ended', ended)
         video.removeEventListener('error', failed)
         signal.removeEventListener('abort', aborted)
@@ -200,16 +197,20 @@ async function compressVideo(video: HTMLVideoElement, signal: AbortSignal): Prom
         context.drawImage(video, 0, 0, canvas.width, canvas.height)
         frame = requestAnimationFrame(draw)
       }
+      const start = () => {
+        try {
+          draw()
+          // A single final chunk lets the browser finalize the WebM duration.
+          recorder.start()
+        } catch (error) {
+          finish(new Error('The browser could not start video compression.', { cause: error }))
+        }
+      }
+      video.addEventListener('playing', start, { once: true })
       video.addEventListener('ended', ended, { once: true })
       video.addEventListener('error', failed, { once: true })
       signal.addEventListener('abort', aborted, { once: true })
-      draw()
-      try {
-        recorder.start(1000)
-        video.play().catch(error => finish(new Error('The browser could not start video compression.', { cause: error })))
-      } catch (error) {
-        finish(new Error('The browser could not start video compression.', { cause: error }))
-      }
+      video.play().catch(error => finish(new Error('The browser could not start video compression.', { cause: error })))
     })
     signal.throwIfAborted()
     if (blob.size === 0) throw new Error('The browser produced an empty video.')
@@ -223,7 +224,7 @@ async function compressVideo(video: HTMLVideoElement, signal: AbortSignal): Prom
   }
 }
 
-async function prepareVideo(file: File, signal: AbortSignal, optimize: boolean): Promise<PreparedMedia> {
+async function prepareVideo(file: File, signal: AbortSignal): Promise<PreparedMedia> {
   if (!isVideoMime(file.type)) throw new Error('Choose MP4 or WebM. MOV/HEVC clips may need conversion to H.264/AAC MP4 first.')
   if (file.size > 250_000_000) throw new Error('Choose a short source video under 250 MB for browser preparation.')
   const url = URL.createObjectURL(file)
@@ -242,7 +243,7 @@ async function prepareVideo(file: File, signal: AbortSignal, optimize: boolean):
     const preview = await encode(thumb.canvas, PREVIEW_LIMIT)
     let result: { blob: Blob; width: number; height: number } | undefined
     let reason = ''
-    if (optimize) {
+    if (file.size > VIDEO_LIMIT) {
       try {
         result = await compressVideo(video, signal)
         if (result.blob.size >= file.size) {
@@ -255,18 +256,17 @@ async function prepareVideo(file: File, signal: AbortSignal, optimize: boolean):
       }
     }
     signal.throwIfAborted()
-    if (reason) reason += ' '
-    if (!result && file.size > VIDEO_LIMIT) throw new Error(`${reason}The original exceeds 80 MB. Convert or trim it before uploading.`)
+    if (!result && file.size > VIDEO_LIMIT) {
+      throw new Error(`${reason ? `${reason} ` : ''}The original exceeds 80 MB. Convert or trim it before uploading.`)
+    }
     const blob = result?.blob ?? file
     if (!isVideoMime(blob.type)) throw new Error('The selected video format is not supported.')
     return {
       blob, preview, filename: result ? outputName(file.name, blob.type) : file.name.slice(0, 200),
       kind: 'video', mime: blob.type, width: result?.width ?? video.videoWidth,
-      height: result?.height ?? video.videoHeight, duration: video.duration, sourceSize: file.size,
+      height: result?.height ?? video.videoHeight, duration: video.duration,
       requiresConsent: !result,
-      note: result
-        ? 'Re-encoded in your browser, up to 1080p at 30 fps. Check playback and audio before uploading.'
-        : `${reason}The original video will be uploaded without compression. Original metadata may remain.`,
+      notice: result ? 'A smaller copy is ready. Check that it looks and sounds right.' : undefined,
     }
   } finally {
     video.pause()
@@ -276,10 +276,10 @@ async function prepareVideo(file: File, signal: AbortSignal, optimize: boolean):
   }
 }
 
-export async function prepareMedia(file: File, signal: AbortSignal, optimizeVideo: boolean): Promise<PreparedMedia> {
+export async function prepareMedia(file: File, signal: AbortSignal): Promise<PreparedMedia> {
   signal.throwIfAborted()
   if (!file.size) throw new Error('Choose a non-empty file.')
-  if (file.type.startsWith('video/')) return prepareVideo(file, signal, optimizeVideo)
+  if (file.type.startsWith('video/')) return prepareVideo(file, signal)
   if (['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/avif'].includes(file.type)) {
     return preparePhoto(file, signal)
   }

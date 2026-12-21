@@ -1,17 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, sendJson, uploadBlob } from '../api'
 import { prepareMedia, type PreparedMedia } from '../media'
-import type { MediaItem, UploadStatus } from '../../shared/media'
-
-const bytes = (size: number) => size < 1_000_000 ? `${(size / 1000).toFixed(1)} KB` : `${(size / 1_000_000).toFixed(1)} MB`
+import type { UploadStatus } from '../../shared/media'
 
 export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClose(): void }) {
   const [prepared, setPrepared] = useState<PreparedMedia>()
   const [previewUrl, setPreviewUrl] = useState('')
   const [busy, setBusy] = useState<'preparing' | 'uploading' | 'cancelling' | null>(null)
   const [error, setError] = useState('')
-  const [caption, setCaption] = useState('')
-  const [consent, setConsent] = useState(false)
   const [progress, setProgress] = useState(0)
   const [hasUpload, setHasUpload] = useState(false)
   const [published, setPublished] = useState(false)
@@ -28,9 +24,8 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
     controller.current = current
     setBusy('preparing')
     setError('')
-    setConsent(false)
     try {
-      const result = await prepareMedia(file, current.signal, false)
+      const result = await prepareMedia(file, current.signal)
       setPreviewUrl(URL.createObjectURL(result.blob))
       setPrepared(result)
     } catch (failure) {
@@ -41,7 +36,7 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
   }
 
   async function submit() {
-    if (!prepared || (prepared.requiresConsent && !consent)) return
+    if (!prepared) return
     const current = new AbortController()
     controller.current = current
     setBusy('uploading')
@@ -52,7 +47,7 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
         ...sendJson('POST', {
           requestKey: job.current.requestKey, filename: prepared.filename, kind: prepared.kind,
           mime: prepared.mime, size: prepared.blob.size, width: prepared.width,
-          height: prepared.height, duration: prepared.duration, caption,
+          height: prepared.height, duration: prepared.duration,
         }),
         signal: current.signal,
       })
@@ -72,14 +67,17 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
         }
       }
       setProgress(100)
-      const memory = await api<MediaItem>(`/api/uploads/${state.id}/finalize`, { method: 'POST', signal: current.signal })
+      await api(`/api/uploads/${state.id}/finalize`, { method: 'POST', signal: current.signal })
       setPublished(true)
-      if (memory.caption !== caption.trim()) {
-        await api(`/api/media/${memory.id}`, { ...sendJson('PATCH', { caption }), signal: current.signal })
-      }
       onComplete()
     } catch (failure) {
-      if (!current.signal.aborted) setError(failure instanceof Error ? failure.message : 'Upload failed. Your local file is unchanged. Please retry.')
+      if (!current.signal.aborted) {
+        setError(failure instanceof ApiError && failure.status === 413
+          ? prepared.kind === 'video'
+            ? 'This connection rejected the video because it is too large. Try trimming or compressing it, then choose the smaller copy.'
+            : 'This connection rejected the photo because it is too large. Choose a smaller copy.'
+          : failure instanceof Error ? failure.message : 'Upload failed. Your local file is unchanged. Please retry.')
+      }
     } finally {
       if (!current.signal.aborted) setBusy(null)
     }
@@ -106,8 +104,8 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
     </div>
     {!prepared && <label className={`file-picker ${busy ? 'is-busy' : ''}`}>
       <span className="upload-symbol" aria-hidden="true">+</span>
-      <strong>{busy === 'preparing' ? 'Preparing your memory...' : 'Choose a photo or short video'}</strong>
-      <span className="fine-print">JPEG, PNG, WebP, supported HEIC/AVIF, MP4 or WebM</span>
+      <strong>{busy === 'preparing' ? 'Getting your moment ready...' : 'Pick a little moment'}</strong>
+      <span className="fine-print">A photo or a short video</span>
       <input aria-label="Choose a photo or video" type="file"
         accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,video/mp4,video/webm"
         disabled={!!busy} onChange={event => {
@@ -121,26 +119,21 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
         ? <img src={previewUrl} alt="Selected memory preview" />
         : <video src={previewUrl} controls playsInline preload="metadata" />}</div>
       <div className="preparation-detail">
-        <span className="tag">{prepared.kind === 'photo' ? 'PHOTO' : 'SHORT VIDEO'}</span>
-        <h3>{prepared.filename}</h3>
-        <p>{bytes(prepared.sourceSize)} source <span aria-hidden="true">/</span> <strong>{bytes(prepared.blob.size)} selected</strong></p>
-        <p className="fine-print">{prepared.note}</p>
-        {prepared.requiresConsent && <label className="check-label consent"><input type="checkbox" checked={consent} disabled={!!busy} onChange={event => setConsent(event.target.checked)} />
-          I understand and want to upload the original.</label>}
-        <label className="field-label" htmlFor="new-caption">Caption (optional)</label>
-        <textarea id="new-caption" rows={2} maxLength={500} value={caption}
-          disabled={!!busy} onChange={event => setCaption(event.target.value)} />
+        <h3>A little moment worth keeping</h3>
+        {prepared.notice && <p className="fine-print">{prepared.notice}</p>}
+        {prepared.requiresConsent && <p className="fine-print">The original may still include details like where it was taken.</p>}
         {busy === 'uploading' && <div className="upload-progress" role="status"><progress max={100} value={progress} /><span>{progress === 100 ? 'Finishing your memory...' : `Uploading ${progress}%`}</span></div>}
         <div className="actions">
-          <button className="primary-button" disabled={!!busy || (prepared.requiresConsent && !consent)} onClick={submit}>
-            {busy === 'uploading' ? 'Adding your memory...' : hasUpload ? 'Retry adding memory' : 'Add to our wall'}
+          <button className="primary-button" disabled={!!busy} onClick={submit}>
+            {busy === 'uploading' ? 'Adding your memory...' : prepared.requiresConsent
+              ? hasUpload ? 'Retry adding original' : 'Add original'
+              : hasUpload ? 'Retry adding memory' : 'Add to our wall'}
           </button>
           <button className="text-button" disabled={busy === 'cancelling'} onClick={cancel}>{published ? 'Close' : busy ? 'Cancel' : 'Discard'}</button>
         </div>
       </div>
     </div>}
     {error && <p className="error-message" role="alert">{error}</p>}
-    <p className="fine-print upload-footnote">Selected photos up to 25 MB; videos up to 80 MB. One version plus its preview is stored. Your local original stays untouched.</p>
     {busy === 'preparing' && <button className="text-button" onClick={cancel}>Cancel preparation</button>}
   </section>
 }

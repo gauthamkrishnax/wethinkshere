@@ -62,6 +62,23 @@ async function readyPhoto() {
 }
 
 describe('shared-password access', () => {
+  it('serves only the configured hint before sign-in and does not cache it', async () => {
+    const request = new Request(`${origin}/api/login-hint`)
+    for (const hint of ['A hint for the first password', 'A different hint after rotation']) {
+      const response = await worker.fetch(request, { ...env, PASSWORD_HINT: hint })
+      expect(response.status).toBe(200)
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+      expect(response.headers.get('Set-Cookie')).toBeNull()
+      expect(await response.json()).toEqual({ hint })
+    }
+  })
+
+  it('indicates that no login hint is configured without requiring a session', async () => {
+    const response = await worker.fetch(new Request(`${origin}/api/login-hint`), { ...env, PASSWORD_HINT: '  ' })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ hint: null })
+  })
+
   it.each([
     ['/api/session', 'GET'],
     ['/api/media', 'GET'],

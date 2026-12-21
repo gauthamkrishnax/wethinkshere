@@ -16,6 +16,11 @@ describe('photo preparation policy', () => {
     it('accepts a playable encoding with matching dimensions, duration, and audio', () => {
       expect(() => verifyVideoEncoding({ ...expected, audioTracks: 1 }, expected)).not.toThrow()
     })
+    it('allows short recorder tail padding without accepting a shortened clip', () => {
+      expect(() => verifyVideoEncoding({ ...expected, duration: 5.12, audioTracks: 1 }, expected)).not.toThrow()
+      expect(() => verifyVideoEncoding({ ...expected, duration: 4.88, audioTracks: 1 }, expected)).toThrow(/timeline/)
+      expect(() => verifyVideoEncoding({ ...expected, duration: 5.25, audioTracks: 1 }, expected)).toThrow(/timeline/)
+    })
     it.each([
       { width: 640, height: 360, duration: Infinity, audioTracks: 1 },
       { width: 640, height: 360, duration: 2, audioTracks: 1 },

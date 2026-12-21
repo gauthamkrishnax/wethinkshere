@@ -66,8 +66,11 @@ operation require server-side session validation.
 - Present one password field. There are no usernames or identity records.
 - Verify the password in the Worker using an established password-hashing
   implementation suitable for the Workers runtime.
-- Store only the password verifier in a Worker secret, never in the frontend,
-  source control, or ordinary configuration.
+- Store the password verifier in a Worker secret, never in the frontend,
+  source control, or ordinary configuration. Configure any login hint
+  separately as a Worker secret so it can be updated with the verifier.
+  The login screen displays the hint before authentication; it must not contain
+  the password. An unset hint uses a generic password prompt.
 - Validate the verifier's runtime cost against the selected Workers plan during
   implementation; do not weaken password hashing merely to fit a free CPU limit.
 - Generate a cryptographically random opaque session token after successful
@@ -97,8 +100,8 @@ There is deliberately no reliable attribution to either person.
 3. Encode as WebP or JPEG, initially targeting approximately 85% encoder quality.
 4. Preserve transparency by choosing a suitable output format.
 5. Generate a separate thumbnail of approximately 480 pixels on its longest edge.
-6. Show source and output sizes; retain a compatible original when re-encoding
-   does not help, with an explicit user-visible outcome.
+6. Retain a compatible original when re-encoding does not help, with explicit
+   consent to upload it. Keep file sizes out of the default upload preview.
 
 Encoder quality values are starting settings, not a promise of perceptual
 quality. Check real photos visually before settling the settings.
@@ -111,12 +114,13 @@ fallbacks can retain metadata such as location, so explain that distinction.
 ### Short videos
 
 - Generate a poster image in the browser when decoding is supported.
-- Offer optimization only when a compatible browser decoding and encoding
-  pipeline is available.
+- Attempt optimization for videos over 80 MB using a compatible browser
+  decoding and encoding pipeline. Trim or convert when it cannot produce
+  a playable copy within the limit.
 - Preserve aspect ratio, orientation, and audio.
 - Show preparation progress and allow cancellation.
-- If optimization is unavailable, fails, or increases file size, explicitly offer
-  uploading the original if its format and size are supported.
+- For an original within the limit, use a clearly labeled Add original action
+  and disclose that original metadata can remain.
 - An optimization failure must not silently become a successful original upload.
 - If the browser cannot play the original format, explain that the user needs to
   convert it before upload; an R2 upload does not make an unsupported codec play.
@@ -214,6 +218,7 @@ Exact route names can follow repository conventions during implementation.
 | Operation | Responsibility |
 | --- | --- |
 | Login | Check password, apply attempt limits, issue session |
+| Login hint | Return only the optional public hint, without caching |
 | Session check | Return authenticated state without exposing token |
 | Logout | Revoke current session and expire cookie |
 | List media | Return a cursor-paginated catalogue of ready items |
@@ -229,11 +234,16 @@ in the UI. Do not turn failed operations into success-shaped responses.
 
 ## Private delivery and wall experience
 
-- Mobile-first grid ordered newest first.
-- Cursor pagination and lazy-loaded thumbnails.
+- The mobile-first grid shuffles each loaded batch for display, keeping the
+  existing display order stable while browsing. The API still paginates newest
+  first.
+- Horizontal infinite scrolling until the cursor is exhausted, with
+  virtualized pages, lazy thumbnails, and retry in place on failure.
 - Full-screen photos and tap-to-play videos.
 - No autoplaying full videos throughout the wall.
-- Optional captions and explicit delete confirmation.
+- The upload form and viewer omit caption controls, and the viewer omits upload
+  dates. Optional caption metadata remains supported by the API.
+- Explicit delete confirmation.
 - Upload progress, preparation state, cancellation, and retry.
 - Clear empty, loading, expired-session, and failure states.
 

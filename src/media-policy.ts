@@ -21,8 +21,11 @@ interface VideoMetadata {
 }
 
 export function verifyVideoEncoding(actual: VideoMetadata & { audioTracks: number }, expected: VideoMetadata): void {
+  const durationDrift = actual.duration - expected.duration
+  const tolerance = Math.max(0.1, expected.duration * 0.005)
+  // MediaRecorder can pad the end slightly; do not allow extra truncation.
   if (!Number.isFinite(actual.duration) || actual.duration <= 0 ||
-      Math.abs(actual.duration - expected.duration) > Math.max(0.1, expected.duration * 0.005) ||
+      durationDrift < -tolerance || durationDrift > Math.max(0.2, tolerance) ||
       actual.width !== expected.width || actual.height !== expected.height || actual.audioTracks < 1) {
     throw new Error('The encoded video lost audio, changed dimensions, or has an invalid timeline.')
   }

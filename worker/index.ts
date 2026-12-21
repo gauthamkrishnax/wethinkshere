@@ -11,7 +11,9 @@ export default {
     try {
       if (!isApi) return protectResponse(await env.ASSETS.fetch(request), request, false)
       let response: Response
-      if (path === '/api/login' && request.method === 'POST') {
+      if (path === '/api/login-hint' && request.method === 'GET') {
+        response = json({ hint: env.PASSWORD_HINT?.trim() || null })
+      } else if (path === '/api/login' && request.method === 'POST') {
         checkOrigin(request)
         response = await login(request, env)
       } else {
