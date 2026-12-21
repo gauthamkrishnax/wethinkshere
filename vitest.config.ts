@@ -1,16 +1,16 @@
-import { pbkdf2Sync } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin'
 import { defineConfig } from 'vitest/config'
 
-const salt = '0123456789abcdef0123456789abcdef'
-const hash = pbkdf2Sync('test-password-only', Buffer.from(salt, 'hex'), 600_000, 32, 'sha256').toString('hex')
+const key = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+const mac = createHmac('sha256', Buffer.from(key, 'hex')).update('test-password-only').digest('hex')
 
 export default defineConfig({
   plugins: [cloudflareTest({
     wrangler: { configPath: './wrangler.jsonc' },
     miniflare: {
       bindings: {
-        PASSWORD_VERIFIER: `pbkdf2-sha256$600000$${salt}$${hash}`,
+        PASSWORD_VERIFIER: `hmac-sha256$${key}$${mac}`,
         TEST_MIGRATIONS: await readD1Migrations('./migrations'),
       },
     },

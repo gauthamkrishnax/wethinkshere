@@ -64,15 +64,15 @@ operation require server-side session validation.
 ## Shared-password authentication
 
 - Present one password field. There are no usernames or identity records.
-- Verify the password in the Worker using an established password-hashing
-  implementation suitable for the Workers runtime.
+- Verify the password in the Worker with HMAC-SHA256 under a random secret key,
+  using Web Crypto. A 600,000-iteration PBKDF2 exceeded the Workers Free CPU
+  limit in production, so the operator chose a fast keyed check that relies on
+  verifier secrecy and login rate limiting rather than slow hashing.
 - Store the password verifier in a Worker secret, never in the frontend,
   source control, or ordinary configuration. Configure any login hint
   separately as a Worker secret so it can be updated with the verifier.
   The login screen displays the hint before authentication; it must not contain
   the password. An unset hint uses a generic password prompt.
-- Validate the verifier's runtime cost against the selected Workers plan during
-  implementation; do not weaken password hashing merely to fit a free CPU limit.
 - Generate a cryptographically random opaque session token after successful
   login. Store only its hash, expiry, and authentication version in D1.
 - Set a host-only cookie with `Secure`, `HttpOnly`, `SameSite=Strict`, and

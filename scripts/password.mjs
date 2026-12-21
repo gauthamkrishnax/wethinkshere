@@ -1,4 +1,4 @@
-import { randomBytes, pbkdf2Sync } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import { writeFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
@@ -16,9 +16,9 @@ try {
   process.stderr.write('\n')
   if (password.length < 5 || password.length > 256) throw new Error('Use 5-256 characters.')
   if (password !== confirmation) throw new Error('Passwords do not match.')
-  const salt = randomBytes(16)
-  const hash = pbkdf2Sync(password, salt, 600_000, 32, 'sha256')
-  const verifier = `pbkdf2-sha256$600000$${salt.toString('hex')}$${hash.toString('hex')}`
+  const key = randomBytes(32)
+  const mac = createHmac('sha256', key).update(password).digest('hex')
+  const verifier = `hmac-sha256$${key.toString('hex')}$${mac}`
   if (process.argv.includes('--secrets')) {
     process.stderr.write('Public login hint (input hidden; leave blank to remove it): ')
     const hint = (await prompt.question('')).trim()

@@ -1,6 +1,4 @@
 import { timingSafeEqual } from 'node:crypto'
-import { pbkdf2Async } from '@noble/hashes/pbkdf2.js'
-import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import type { Env } from './env'
 import { HttpError, json, readJson } from './http'
@@ -14,7 +12,7 @@ export async function digest(value: string): Promise<string> {
 }
 
 function verifier(env: Env): string {
-  if (!/^pbkdf2-sha256\$600000\$[a-f0-9]{32}\$[a-f0-9]{64}$/.test(env.PASSWORD_VERIFIER ?? '')) {
+  if (!/^hmac-sha256\$[a-f0-9]{64}\$[a-f0-9]{64}$/.test(env.PASSWORD_VERIFIER ?? '')) {
     throw new HttpError(503, 'The shared password is not configured. Ask the site operator to complete password setup.')
   }
   return env.PASSWORD_VERIFIER
@@ -47,8 +45,9 @@ export async function login(request: Request, env: Env): Promise<Response> {
   if (typeof password !== 'string' || password.length === 0 || password.length > 256) {
     throw new HttpError(400, 'Enter a password of at most 256 characters.')
   }
-  const [, , salt, expected] = stored.split('$')
-  const actual = await pbkdf2Async(sha256, password, hexToBytes(salt), { c: 600_000, dkLen: 32 })
+  const [, key, expected] = stored.split('$')
+  const hmacKey = await crypto.subtle.importKey('raw', hexToBytes(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const actual = new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey, new TextEncoder().encode(password)))
   if (!timingSafeEqual(actual, hexToBytes(expected))) {
     throw new HttpError(401, 'That password is not right. Please try again.')
   }
