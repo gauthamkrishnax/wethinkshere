@@ -244,9 +244,13 @@ data may remain for roughly 48 hours; interrupted late writes may need a later
 sweep. R2/D1 are not one atomic transaction.
 
 The wall loads more memories as you scroll sideways and stops at the end
-without repeating them. It uses cursor pagination, virtualized gallery tiles,
-lazy previews, no video-grid autoplay, and authenticated single-range video
-delivery. The film roll mixes stacks of two and three cards, sized from the
+without repeating them. It uses cursor pagination and lazy previews. Every tile stays
+mounted until the wall passes 150 stacks; after that, tiles more than three
+screens from view are unmounted, except stacks holding the 40 newest
+memories (by upload time, since each page is shuffled) and a focused tile. Private
+previews are not cached, so each remount downloads the preview again.
+Videos don't autoplay in the grid, and video delivery is authenticated with
+single-range requests. The film roll mixes stacks of two and three cards, sized from the
 media's aspect ratios without cropping. Gaps stay at 8 px and the strip has
 12 px of padding at each end. No card exceeds half the gallery height;
 sparse or unusually shaped stacks can leave space below their last card.

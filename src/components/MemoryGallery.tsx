@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { wallItemKey, type WallItem } from '../../shared/media'
-import { galleryStacks, galleryTileWindow, type GallerySize, type GalleryTile } from '../gallery-layout'
+import { galleryStacks, galleryTileWindow, keepNewestMemories, newestStackIndices, windowAboveStacks, type GallerySize, type GalleryTile } from '../gallery-layout'
 import { driftSecondsPerScreen, driftStep, type DriftState } from '../gallery-motion'
 import { prefersReducedMotion } from '../viewer-zoom'
 
@@ -48,6 +48,8 @@ export function MemoryGallery({ batches, lead, moreComing, paused, onNearEnd, on
   const hasLead = Boolean(lead)
   const stacks = useMemo(() => size ? galleryStacks(batches, size, hasLead ? leadRatio : undefined) : [],
     [batches, size, hasLead])
+  const newestStacks = useMemo(() => stacks.length > windowAboveStacks ? newestStackIndices(stacks, keepNewestMemories) : new Set<number>(),
+    [stacks])
   const leadRect = stacks[0]?.lead
   const lastStack = stacks.at(-1)
   const contentWidth = lastStack ? lastStack.left + lastStack.width : 0
@@ -270,7 +272,9 @@ export function MemoryGallery({ batches, lead, moreComing, paused, onNearEnd, on
 
   const focusedStack = focusedTile === null ? -1
     : stacks.findIndex(stack => stack.tiles.some(entry => wallItemKey(entry.item) === focusedTile))
-  const tiles = size && galleryTileWindow(stacks, size.width, scrollLeft - trackEndPadding, focusedStack)
+  const keep = new Set(newestStacks)
+  if (focusedStack >= 0) keep.add(focusedStack)
+  const tiles = size && galleryTileWindow(stacks, size.width, scrollLeft - trackEndPadding, keep)
     .flatMap(index => stacks[index].tiles.map(tile))
 
   return <div className="gallery-viewport" ref={viewport} role="region" aria-label="Memories"

@@ -17,21 +17,30 @@ export function shuffleMemories(items: readonly WallItem[]) {
   return shuffled
 }
 
-export function galleryTileWindow(spans: readonly TileSpan[], viewport: number, scrollLeft: number, focused: number) {
+// Private previews are not cached, so remounting a tile downloads it again. Mount everything
+// until the wall is very large, then keep a wide window plus the newest memories.
+export const windowAboveStacks = 150
+export const keepNewestMemories = 40
+const overscanScreens = 3
+
+export function galleryTileWindow(spans: readonly TileSpan[], viewport: number, scrollLeft: number, keep: ReadonlySet<number>) {
   const count = spans.length
-  if (!count) return []
-  let first = spans.findIndex(span => span.left + span.width > scrollLeft)
-  if (first < 0) first = count - 1
-  let end = spans.findIndex(span => span.left >= scrollLeft + viewport)
-  if (end < 0) end = count
-  first = Math.max(0, first - 1)
-  end = Math.min(count, Math.max(end, first + 1) + 1)
-  const indices = Array.from({ length: end - first }, (_, index) => first + index)
-  if (focused >= 0 && focused < count) {
-    if (focused < first) indices.unshift(focused)
-    if (focused >= end) indices.push(focused)
+  if (count <= windowAboveStacks) return Array.from({ length: count }, (_, index) => index)
+  const from = scrollLeft - viewport * overscanScreens
+  const to = scrollLeft + viewport * (overscanScreens + 1)
+  const indices: number[] = []
+  for (let index = 0; index < count; index++) {
+    const { left, width } = spans[index]
+    if (keep.has(index) || (left + width > from && left < to)) indices.push(index)
   }
   return indices
+}
+
+// Pages are shuffled before stacking, so recency comes from createdAt rather than position.
+export function newestStackIndices(stacks: readonly { tiles: readonly { item: Pick<WallItem, 'createdAt'> }[] }[], limit: number) {
+  const entries = stacks.flatMap((stack, index) => stack.tiles.map(tile => ({ index, createdAt: tile.item.createdAt })))
+  entries.sort((a, b) => b.createdAt - a.createdAt)
+  return new Set(entries.slice(0, limit).map(entry => entry.index))
 }
 
 // A lead tile (with its width-to-height ratio) sits under the first memory in the first stack.
