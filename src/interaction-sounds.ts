@@ -1,6 +1,6 @@
 const preferenceKey = 'wethinkshere:interaction-sounds'
 
-export type InteractionSound = 'open' | 'add' | 'saved'
+export type InteractionSound = 'open' | 'add' | 'saved' | 'sent' | 'received'
 type Tone = { pitch: number; endPitch?: number; delay: number; duration: number }
 
 const cues: Record<InteractionSound, readonly Tone[]> = {
@@ -9,6 +9,11 @@ const cues: Record<InteractionSound, readonly Tone[]> = {
   saved: [
     { pitch: 660, delay: 0, duration: 0.16 },
     { pitch: 880, delay: 0.1, duration: 0.19 },
+  ],
+  sent: [{ pitch: 520, endPitch: 1040, delay: 0, duration: 0.07 }],
+  received: [
+    { pitch: 990, delay: 0, duration: 0.09 },
+    { pitch: 740, delay: 0.08, duration: 0.14 },
   ],
 }
 

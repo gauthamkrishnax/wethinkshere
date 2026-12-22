@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
 import { api, ApiError, sendJson } from './api'
 import { Brand } from './components/Brand'
+import { LittleUs, littleUsPath } from './components/LittleUs'
 import { Wall } from './components/Wall'
 import './App.css'
 
@@ -35,6 +36,13 @@ export default function App() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [path, setPath] = useState(() => location.pathname)
+
+  useEffect(() => {
+    const updatePath = () => setPath(location.pathname)
+    window.addEventListener('popstate', updatePath)
+    return () => window.removeEventListener('popstate', updatePath)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -97,10 +105,21 @@ export default function App() {
     } finally { setBusy(false) }
   }
 
+  function navigate(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    const destination = event.currentTarget.pathname
+    history.pushState(null, '', destination)
+    setPath(destination)
+    window.scrollTo(0, 0)
+  }
+
   return <div className="app-shell">
     {phase === 'ready' ? <>
       {error && <div className="global-error error-message" role="alert">{error}<button className="text-button" onClick={() => setError('')}>Dismiss</button></div>}
-      <Wall onLogout={logout} loggingOut={busy} />
+      {path === littleUsPath || path === `${littleUsPath}/`
+        ? <LittleUs onNavigate={navigate} onLogout={logout} loggingOut={busy} />
+        : <Wall onNavigate={navigate} onLogout={logout} loggingOut={busy} />}
     </> : <main className="login-layout">
       <Brand />
       {phase === 'loading' ? <p className="wall-state" role="status">Loading...</p>

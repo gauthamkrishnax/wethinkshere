@@ -4,6 +4,8 @@ import { checkOrigin, HttpError, json, protectResponse } from './http'
 import { mediaRoute } from './media'
 import { cleanup } from './cleanup'
 import { notesRoute } from './notes'
+import { littleUsChatRoute } from './little-us-chat'
+import littleUs from './little-us.svg'
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -22,8 +24,14 @@ export default {
         if (!['GET', 'HEAD'].includes(request.method)) checkOrigin(request)
         if (path === '/api/session' && request.method === 'GET') {
           response = json({ authenticated: true })
+        } else if (path === '/api/little-us/characters.svg' && ['GET', 'HEAD'].includes(request.method)) {
+          response = new Response(request.method === 'HEAD' ? null : littleUs, {
+            headers: { 'Content-Type': 'image/svg+xml; charset=utf-8' },
+          })
         } else if (path === '/api/logout' && request.method === 'POST') {
           response = await logout(request, env)
+        } else if (path.startsWith('/api/little-us/')) {
+          response = await littleUsChatRoute(request, env)
         } else if (path === '/api/notes' || path.startsWith('/api/notes/')) {
           response = await notesRoute(request, env)
         } else {

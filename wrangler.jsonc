@@ -5,6 +5,7 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-27",
   "compatibility_flags": ["nodejs_compat"],
+  "rules": [{ "type": "Text", "globs": ["**/little-us.svg"], "fallthrough": true }],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

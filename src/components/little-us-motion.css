@@ -1,0 +1,184 @@
+.little-us-stage { --clip: 4.2s; }
+.little-us-stage .left {
+  --inward: 5deg; --outward: -5deg; --look: 3px; --back-step: -5px;
+  --speak: .4s; --listen: 2.92s; --blink: 2.03s; --laugh: .53s; --retort: .62s; --nap: 0s; --gesture: -10deg;
+}
+.little-us-stage .right {
+  --inward: -5deg; --outward: 5deg; --look: -3px; --back-step: 5px;
+  --speak: 2.1s; --listen: 1.39s; --blink: .63s; --laugh: .9s; --retort: 1.62s; --nap: .32s; --gesture: 10deg;
+}
+.little-us-stage .face, .little-us-stage .back-hair, .little-us-stage .body, .little-us-stage .gesture, .little-us-stage .kiss-heart, .little-us-stage .hug-arm { transform-box: view-box; }
+.little-us-stage .left .face { transform-origin: 120px 188px; }
+.little-us-stage .right :is(.face, .back-hair) { transform-origin: 300px 190px; }
+.little-us-stage .left .body { transform-origin: 120px 300px; }
+.little-us-stage .right .body { transform-origin: 300px 300px; }
+.little-us-stage .left .gesture { transform-origin: 162px 213px; }
+.little-us-stage .right .gesture { transform-origin: 263px 214px; }
+.little-us-stage .kiss-heart { transform-origin: 210px 70px; }
+.little-us-stage .word, .little-us-stage .gaze, .little-us-stage .laugh-sparks, .little-us-stage .argument-marks { transform-box: fill-box; transform-origin: center; }
+
+.little-us-stage[data-motion="kiss"] { --clip: 5.25s; }
+.little-us-stage[data-motion="kiss"] .left { --meet: 30.25px; --release: 25px; --embrace: 39px; --hug-tilt: -9deg; --arm-drop: 34deg; }
+.little-us-stage[data-motion="kiss"] .right { --meet: -30.25px; --release: -25px; --embrace: -39px; --hug-tilt: 9deg; --arm-drop: -34deg; }
+.little-us-stage[data-motion="kiss"] :is(.rig, .hug-rig) { animation: little-us-kiss-step var(--clip) ease-in-out both; }
+.little-us-stage[data-motion="kiss"] :is(.face, .back-hair) { animation: little-us-kiss-lean var(--clip) ease-in-out both; }
+.little-us-stage[data-motion="kiss"] .front { animation: little-us-front-away var(--clip) steps(1, end) both; }
+.little-us-stage[data-motion="kiss"] .profile { animation: little-us-profile-in var(--clip) steps(1, end) both; }
+.little-us-stage[data-motion="kiss"] .gaze { animation: little-us-look-in var(--clip) ease both; }
+.little-us-stage[data-motion="kiss"] .kiss-heart { animation: little-us-heart-float 1.6s ease 1.71s both; }
+.little-us-stage[data-motion="kiss"] :is(.hug-arms, .outer-arm) { animation: little-us-hug-on var(--clip) steps(1, end) both; }
+.little-us-stage[data-motion="kiss"] :is(.rest-arms, .inner-hand) { animation: little-us-hug-off var(--clip) steps(1, end) both; }
+.little-us-stage[data-motion="kiss"] .hug-arm { animation: little-us-wrap-arm var(--clip) ease-in-out both; }
+.little-us-stage .left .hug-arm { transform-origin: 158px 212px; }
+.little-us-stage .right .hug-arm { transform-origin: 263px 214px; }
+
+.little-us-stage[data-motion="talk"] .word {
+  animation: little-us-reveal 1.08s steps(1, end) var(--speak), little-us-syllables 1.08s ease-in-out var(--speak);
+}
+.little-us-stage[data-motion="talk"] .smile { animation: little-us-conceal 1.08s steps(1, end) var(--speak); }
+.little-us-stage[data-motion="talk"] .gaze { animation: little-us-look-in var(--clip) ease both; }
+.little-us-stage[data-motion="talk"] :is(.face, .back-hair) { animation: little-us-nod .64s ease-in-out var(--listen); }
+.little-us-stage[data-motion="talk"] .eyes { animation: little-us-conceal .13s steps(1, end) var(--blink); }
+.little-us-stage[data-motion="talk"] .closed { animation: little-us-reveal .13s steps(1, end) var(--blink); }
+
+.little-us-stage[data-motion="laugh"] :is(.face, .back-hair) { animation: little-us-giggle 1.62s ease-in-out var(--laugh); }
+.little-us-stage[data-motion="laugh"] .body { animation: little-us-chuckle 1.62s ease-in-out var(--laugh); }
+.little-us-stage[data-motion="laugh"] :is(.smile, .eyes) { animation: little-us-conceal 1.62s steps(1, end) var(--laugh); }
+.little-us-stage[data-motion="laugh"] :is(.laugh, .squint) { animation: little-us-reveal 1.62s steps(1, end) var(--laugh); }
+.little-us-stage[data-motion="laugh"] .laugh-sparks { animation: little-us-flare 1.15s ease .87s both; }
+
+.little-us-stage[data-motion="fight"] .rig { animation: little-us-pull-away var(--clip) ease both; }
+.little-us-stage[data-motion="fight"] :is(.face, .back-hair) { animation: little-us-disagree var(--clip) ease both; }
+.little-us-stage[data-motion="fight"] :is(.brows, .smile) { animation: little-us-mood-away var(--clip) steps(1, end) both; }
+.little-us-stage[data-motion="fight"] .angry-brows { animation: little-us-mood-in var(--clip) steps(1, end) both; }
+.little-us-stage[data-motion="fight"] .frown {
+  animation: little-us-mood-in var(--clip) steps(1, end) both, little-us-hold-hidden .86s steps(1, end) var(--retort);
+}
+.little-us-stage[data-motion="fight"] .word {
+  animation: little-us-reveal .86s steps(1, end) var(--retort), little-us-syllables .86s ease-in-out var(--retort);
+}
+.little-us-stage[data-motion="fight"] :is(.rest-arms, .inner-hand) { animation: little-us-conceal .86s steps(1, end) var(--retort); }
+.little-us-stage[data-motion="fight"] .outer-arm { animation: little-us-reveal .86s steps(1, end) var(--retort); }
+.little-us-stage[data-motion="fight"] .gesture {
+  animation: little-us-reveal .86s steps(1, end) var(--retort), little-us-emphasize .86s ease-in-out var(--retort);
+}
+.little-us-stage[data-motion="fight"] .gaze { animation: little-us-look-in 2.5s ease both; }
+.little-us-stage[data-motion="fight"] .argument-marks { animation: little-us-flare 1.8s ease .69s both; }
+
+.little-us-stage[data-motion="sleep"] { --clip: 4.55s; }
+.little-us-stage[data-motion="sleep"] :is(.face, .back-hair) { animation: little-us-doze var(--clip) ease var(--nap) both; }
+.little-us-stage[data-motion="sleep"] .body { animation: little-us-breathe var(--clip) ease var(--nap) both; }
+.little-us-stage[data-motion="sleep"] .word { animation: little-us-yawn .94s ease calc(.35s + var(--nap)) both; }
+.little-us-stage[data-motion="sleep"] .smile { animation: little-us-settle-hide var(--clip) steps(1, end) var(--nap) both; }
+.little-us-stage[data-motion="sleep"] .eyes { animation: little-us-eyes-shut var(--clip) steps(1, end) var(--nap) both; }
+.little-us-stage[data-motion="sleep"] :is(.closed, .sleep-mouth) { animation: little-us-eyes-closed var(--clip) steps(1, end) var(--nap) both; }
+.little-us-stage[data-motion="sleep"] .zeds { animation: little-us-drift 2.75s linear 1.67s both; }
+.little-us-stage[data-motion="sleep"] .zeds path { animation: little-us-z-flicker 1.2s ease 2 alternate both; }
+.little-us-stage[data-motion="sleep"] .zeds path:nth-child(2) { animation-delay: .2s; }
+.little-us-stage[data-motion="sleep"] .zeds path:nth-child(3) { animation-delay: .4s; }
+
+.little-us-stage[data-motion="sad"] :is(.face, .back-hair) { animation: little-us-slump var(--clip) ease both; }
+.little-us-stage[data-motion="sad"] .body { animation: little-us-sigh var(--clip) ease both; }
+.little-us-stage[data-motion="sad"] .gaze { animation: little-us-look-down var(--clip) ease both; }
+.little-us-stage[data-motion="sad"] :is(.brows, .smile) { animation: little-us-settle-hide var(--clip) steps(1, end) both; }
+.little-us-stage[data-motion="sad"] :is(.sad-brows, .frown) { animation: little-us-settle-show var(--clip) steps(1, end) both; }
+.little-us-stage[data-motion="sad"] .tear { animation: little-us-tear-fall 1.55s ease-in 1.43s both; }
+.little-us-stage[data-paused] * { animation-play-state: paused !important; }
+
+@keyframes little-us-conceal { from { opacity: 0; } to { opacity: 1; } }
+@keyframes little-us-reveal { from { opacity: 1; } to { opacity: 0; } }
+@keyframes little-us-hold-hidden { from, to { opacity: 0; } }
+@keyframes little-us-settle-hide { 0% { opacity: 1; } 9%, 100% { opacity: 0; } }
+@keyframes little-us-settle-show { 0% { opacity: 0; } 9%, 100% { opacity: 1; } }
+@keyframes little-us-look-in { 17%, 76% { transform: translateX(var(--look)); } }
+@keyframes little-us-nod {
+  37% { transform: translateY(4px) rotate(var(--inward)); }
+  69% { transform: translateY(2px) rotate(1deg); }
+}
+@keyframes little-us-syllables {
+  0%, 100% { transform: scale(.66, .32); }
+  17%, 67% { transform: scale(.87, 1.16); }
+  32%, 82% { transform: scale(.92, .46); }
+  47% { transform: scale(1, .83); }
+}
+@keyframes little-us-kiss-step {
+  0%, 100% { transform: none; }
+  11% { transform: translateX(var(--back-step)); }
+  34%, 46% { transform: translateX(var(--meet)); }
+  53% { transform: translateX(var(--release)); }
+  68%, 81% { transform: translateX(var(--embrace)); }
+}
+@keyframes little-us-kiss-lean {
+  0%, 34%, 46%, 100% { transform: none; }
+  11% { transform: translateY(1px) rotate(var(--outward)); }
+  22% { transform: translateY(2px) rotate(var(--inward)); }
+  53% { transform: translateY(2px) rotate(var(--outward)); }
+  68%, 81% { transform: translateY(3px) rotate(var(--hug-tilt)); }
+}
+@keyframes little-us-front-away { 0%, 54%, 100% { opacity: 1; } 22% { opacity: 0; } }
+@keyframes little-us-profile-in { 0%, 54%, 100% { opacity: 0; } 22% { opacity: 1; } }
+@keyframes little-us-hug-on { 0%, 91%, 100% { opacity: 0; } 58% { opacity: 1; } }
+@keyframes little-us-hug-off { 0%, 91%, 100% { opacity: 1; } 58% { opacity: 0; } }
+@keyframes little-us-wrap-arm {
+  0%, 58%, 91%, 100% { transform: rotate(var(--arm-drop)) scaleX(.68); }
+  70%, 81% { transform: none; }
+}
+@keyframes little-us-heart-float {
+  0% { transform: translateY(12px) scale(.5); opacity: 0; }
+  16% { transform: translateY(-2px) scale(1.06); opacity: 1; }
+  62% { opacity: 1; }
+  100% { transform: translateY(-27px) scale(.85); opacity: 0; }
+}
+@keyframes little-us-giggle {
+  0%, 100% { transform: none; }
+  15%, 42% { transform: translateY(4px) rotate(var(--inward)); }
+  28%, 57% { transform: translateY(1px) rotate(var(--outward)); }
+  76% { transform: translateY(2px) rotate(1.5deg); }
+}
+@keyframes little-us-chuckle {
+  0%, 100% { transform: none; }
+  15%, 42% { transform: scale(1.025, .975); }
+  28%, 57% { transform: scale(.99, 1.012); }
+  76% { transform: scale(1.01, .985); }
+}
+@keyframes little-us-flare {
+  0%, 100% { opacity: 0; transform: scale(.7); }
+  21%, 68% { opacity: 1; transform: scale(1); }
+}
+@keyframes little-us-mood-away { 0%, 87%, 100% { opacity: 1; } 13% { opacity: 0; } }
+@keyframes little-us-mood-in { 0%, 87%, 100% { opacity: 0; } 13% { opacity: 1; } }
+@keyframes little-us-disagree {
+  0%, 100% { transform: none; }
+  20%, 47% { transform: translateY(3px) rotate(var(--inward)); }
+  72%, 84% { transform: translateY(3px) rotate(var(--outward)); }
+}
+@keyframes little-us-pull-away { 0%, 60%, 100% { transform: none; } 73%, 86% { transform: translateX(var(--back-step)); } }
+@keyframes little-us-emphasize { 26%, 67% { transform: rotate(var(--gesture)); } 47% { transform: rotate(0); } }
+@keyframes little-us-yawn {
+  0%, 100% { opacity: 0; transform: scale(.65, .4); }
+  43%, 65% { opacity: 1; transform: scale(.86, 1.55); }
+}
+@keyframes little-us-doze {
+  15% { transform: translateY(1px); }
+  37%, 64%, 90%, 100% { transform: translateY(5px) rotate(var(--inward)); }
+  51%, 77% { transform: translateY(3.5px) rotate(var(--inward)); }
+}
+@keyframes little-us-breathe {
+  39%, 64%, 90%, 100% { transform: none; }
+  51%, 77% { transform: scale(1.013, 1.018); }
+}
+@keyframes little-us-eyes-shut { 0% { opacity: 1; } 29%, 100% { opacity: 0; } }
+@keyframes little-us-eyes-closed { 0% { opacity: 0; } 29%, 100% { opacity: 1; } }
+@keyframes little-us-drift { 0% { opacity: 0; transform: translateY(8px); } 25%, 68% { opacity: 1; } 100% { opacity: 0; transform: translateY(-20px); } }
+@keyframes little-us-z-flicker { from { opacity: .6; } to { opacity: 1; } }
+@keyframes little-us-slump {
+  36%, 100% { transform: translateY(5px) rotate(var(--outward)); }
+  52% { transform: translateY(3px) rotate(var(--outward)); }
+}
+@keyframes little-us-sigh { 36%, 100% { transform: scale(1.015, .982); } 52% { transform: scale(1.004, .994); } }
+@keyframes little-us-look-down { 33%, 100% { transform: translateY(2px); } }
+@keyframes little-us-tear-fall {
+  0% { opacity: 0; }
+  19%, 65% { opacity: 1; }
+  100% { opacity: 0; transform: translate(2px, 17px); }
+}

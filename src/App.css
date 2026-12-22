@@ -50,7 +50,7 @@
 .preview-error { display: none; }
 .preview-unavailable .preview-error { display: grid; position: absolute; inset: 0; place-items: center; padding: 6px; background: var(--blush); color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .video-badge { position: absolute; left: 9px; bottom: 9px; display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 20px; background: #503941e8; color: #fff; font-size: 11px; }
-.pagination-status { position: absolute; z-index: 1; bottom: 24px; right: 0; max-width: 100%; }
+.pagination-status { align-self: end; max-width: 100%; }
 .pagination-status.fine-print { padding: 6px 12px; border-radius: 20px; background: var(--surface); pointer-events: none; }
 
 .upload-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: clamp(16px, 3vw, 28px); margin-bottom: 18px; box-shadow: 0 10px 28px #75445114; }
