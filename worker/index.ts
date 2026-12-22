@@ -5,11 +5,13 @@ import { mediaRoute } from './media'
 import { cleanup } from './cleanup'
 import { notesRoute } from './notes'
 import { littleUsChatRoute } from './little-us-chat'
+import { pushRoute, sendPush, type Notify } from './push'
 import littleUs from './little-us.svg'
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const path = new URL(request.url).pathname
+    const background: Promise<void>[] = []
     const isApi = path === '/api' || path.startsWith('/api/')
     try {
       if (!isApi) return protectResponse(await env.ASSETS.fetch(request), request, false)
@@ -20,8 +22,16 @@ export default {
         checkOrigin(request)
         response = await login(request, env)
       } else {
-        await requireSession(request, env)
+        const session = await requireSession(request, env)
         if (!['GET', 'HEAD'].includes(request.method)) checkOrigin(request)
+        // Notifications go out after the response so saving never waits on push services.
+        const notify: Notify = event => {
+          const task = sendPush(env, session, event).catch(error => {
+            console.error('Push notifications failed.', { name: error instanceof Error ? error.name : 'UnknownError' })
+          })
+          if (ctx) ctx.waitUntil(task)
+          else background.push(task)
+        }
         if (path === '/api/session' && request.method === 'GET') {
           response = json({ authenticated: true })
         } else if (path === '/api/little-us/characters.svg' && ['GET', 'HEAD'].includes(request.method)) {
@@ -30,14 +40,17 @@ export default {
           })
         } else if (path === '/api/logout' && request.method === 'POST') {
           response = await logout(request, env)
+        } else if (path.startsWith('/api/push/')) {
+          response = await pushRoute(request, env, session)
         } else if (path.startsWith('/api/little-us/')) {
-          response = await littleUsChatRoute(request, env)
+          response = await littleUsChatRoute(request, env, notify)
         } else if (path === '/api/notes' || path.startsWith('/api/notes/')) {
-          response = await notesRoute(request, env)
+          response = await notesRoute(request, env, notify)
         } else {
-          response = await mediaRoute(request, env)
+          response = await mediaRoute(request, env, notify)
         }
       }
+      await Promise.all(background)
       return protectResponse(response, request, true)
     } catch (error) {
       if (!(error instanceof HttpError)) {

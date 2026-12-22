@@ -4,6 +4,7 @@ import { HttpError, json, readJson } from './http'
 import { purgeDeleting } from './cleanup'
 import { serveObject, storeObject, uploadHeaders } from './objects'
 import { noteItem } from './notes'
+import type { Notify } from './push'
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
@@ -115,7 +116,7 @@ async function upload(request: Request, env: Env, row: MediaRow, role: 'media' |
   return json({ uploaded: true })
 }
 
-async function finalize(env: Env, row: MediaRow): Promise<Response> {
+async function finalize(env: Env, row: MediaRow, notify: Notify): Promise<Response> {
   if (row.state === 'ready') return json(item(row))
   if (row.state !== 'pending' || !row.media_key || !row.preview_key || row.upload_token) {
     throw new HttpError(409, 'Finish uploading the media and preview before publishing.')
@@ -135,6 +136,7 @@ async function finalize(env: Env, row: MediaRow): Promise<Response> {
     if (latest.state !== 'ready') throw new HttpError(409, 'This upload changed. Refresh its status before retrying.')
     return json(item(latest))
   }
+  notify('memory')
   return json(item(row))
 }
 
@@ -197,7 +199,7 @@ async function catalogue(request: Request, env: Env): Promise<Response> {
   })
 }
 
-export async function mediaRoute(request: Request, env: Env): Promise<Response> {
+export async function mediaRoute(request: Request, env: Env, notify: Notify): Promise<Response> {
   const path = new URL(request.url).pathname
   if (path === '/api/uploads' && request.method === 'POST') return initiate(request, env)
   if (path === '/api/media' && request.method === 'GET') return catalogue(request, env)
@@ -216,7 +218,7 @@ export async function mediaRoute(request: Request, env: Env): Promise<Response> 
     const row = await find(env, id)
     if (!role && request.method === 'GET') return json(status(row))
     if ((role === 'media' || role === 'preview') && request.method === 'PUT') return upload(request, env, row, role)
-    if (role === 'finalize' && request.method === 'POST') return finalize(env, row)
+    if (role === 'finalize' && request.method === 'POST') return finalize(env, row, notify)
   }
   const mediaPath = /^\/api\/media\/([^/]+)(?:\/(file|preview))?$/.exec(path)
   if (mediaPath) {

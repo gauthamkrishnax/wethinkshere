@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { MediaItem, NoteItem } from '../shared/media'
-import { galleryStacks, galleryTileWindow, shuffleMemories } from '../src/gallery-layout'
+import { galleryStacks, galleryTileWindow, newestStackIndices, shuffleMemories, windowAboveStacks } from '../src/gallery-layout'
 
 function photo(id: string, width: number, height: number): MediaItem {
   return {
@@ -92,19 +92,37 @@ it('leaves unavoidable space below an extreme stack rather than breaking the gut
   expect(card.width / card.height).toBeLessThan(4 / 5)
 })
 
-it('keeps only visible tiles, their neighbors, and a focused tile mounted', () => {
-  const uniform = Array.from({ length: 100 }, (_, index) => ({ left: index * 398, width: 390 }))
-  expect(galleryTileWindow(uniform, 390, 0, -1)).toEqual([0, 1])
-  expect(galleryTileWindow(uniform, 390, 398 * 50 + 195, 3)).toEqual([3, 49, 50, 51, 52])
-  expect(galleryTileWindow(uniform, 390, 398 * 99, -1)).toEqual([98, 99])
-  expect(galleryTileWindow([], 390, 0, -1)).toEqual([])
+const range = (from: number, to: number) => Array.from({ length: to - from }, (_, index) => from + index)
+
+it('mounts every tile until the wall is very large', () => {
+  const spans = Array.from({ length: windowAboveStacks }, (_, index) => ({ left: index * 398, width: 390 }))
+  expect(galleryTileWindow(spans, 390, 398 * 100, new Set())).toEqual(range(0, windowAboveStacks))
+  expect(galleryTileWindow([], 390, 0, new Set())).toEqual([])
 })
 
-it('mounts tiles of different widths by where they actually sit', () => {
-  const spans = [{ left: 0, width: 900 }, { left: 908, width: 300 }, { left: 1216, width: 500 }, { left: 1724, width: 400 }]
-  expect(galleryTileWindow(spans, 400, 0, -1)).toEqual([0, 1])
-  expect(galleryTileWindow(spans, 400, 1000, -1)).toEqual([0, 1, 2, 3])
-  expect(galleryTileWindow(spans, 400, 2000, -1)).toEqual([2, 3])
+it('on very large walls keeps three screens around the view plus the stacks it is told to keep', () => {
+  const spans = Array.from({ length: 400 }, (_, index) => ({ left: index * 398, width: 390 }))
+  // Three 390px screens either side of 398 * 200 reach from stack 197 to stack 203.
+  expect(galleryTileWindow(spans, 390, 398 * 200, new Set([100, 350, 5]))).toEqual([5, 100, ...range(197, 204), 350])
+  expect(galleryTileWindow(spans, 390, 0, new Set())).toEqual(range(0, 4))
+  expect(galleryTileWindow(spans, 390, 398 * 399, new Set())).toEqual(range(396, 400))
+})
+
+it('mounts tiles of different widths by where they actually sit on very large walls', () => {
+  const spans = [
+    ...Array.from({ length: windowAboveStacks }, (_, index) => ({ left: index * 100, width: 92 })),
+    { left: windowAboveStacks * 100, width: 2000 },
+  ]
+  const last = spans.length - 1
+  expect(galleryTileWindow(spans, 100, spans[last].left - 200, new Set())).toEqual([...range(145, 150), last])
+  expect(galleryTileWindow(spans, 100, spans[last].left + 1500, new Set())).toEqual([last])
+})
+
+it('finds the stacks holding the newest memories wherever shuffling placed them', () => {
+  const at = (id: string, createdAt: number) => ({ tiles: [{ item: { ...photo(id, 4, 3), createdAt } }] })
+  const stacks = [at('old', 1), at('newest', 50), at('older', 2), { tiles: [at('a', 3).tiles[0], at('b', 40).tiles[0]] }]
+  expect([...newestStackIndices(stacks, 2)].sort()).toEqual([1, 3])
+  expect(newestStackIndices(stacks, 0).size).toBe(0)
 })
 
 it('places a lead tile under the first memory without dropping or reordering memories', () => {

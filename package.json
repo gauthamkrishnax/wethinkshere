@@ -12,6 +12,7 @@
     "dev:api": "wrangler dev --env \"\" --port 8787",
     "db:local": "wrangler d1 migrations apply DB --env \"\" --local",
     "auth:setup": "node scripts/password.mjs",
+    "push:keys": "node scripts/push-keys.mjs",
     "test": "vitest run",
     "check:worker": "tsc -p tsconfig.worker.json",
     "deploy:check": "pnpm build && wrangler deploy --env \"\" --dry-run"

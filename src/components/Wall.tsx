@@ -3,6 +3,7 @@ import { wallItemKey, type Catalogue, type MediaItem, type NoteItem, type WallIt
 import { api } from '../api'
 import { shuffleMemories } from '../gallery-layout'
 import { createInteractionSounds, type InteractionSound } from '../interaction-sounds'
+import { disablePush, enablePush, syncPush, type PushState } from '../push'
 import { zoomClose, zoomOpen } from '../viewer-zoom'
 import { Brand } from './Brand'
 import { LittleUsEntrance } from './LittleUs'
@@ -96,11 +97,26 @@ export function Wall({ onNavigate, onLogout, loggingOut }: {
   const [sounds] = useState(createInteractionSounds)
   const [soundEnabled, setSoundEnabled] = useState(sounds.enabled)
   const [soundNotice, setSoundNotice] = useState('')
+  const [push, setPush] = useState<PushState>('unsupported')
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushNotice, setPushNotice] = useState('')
   const currentRequest = useRef<AbortController | null>(null)
   const pendingBatch = useRef<AbortSignal | null>(null)
   const hasItems = batches.some(batch => batch.length > 0)
 
   useEffect(() => sounds.stop, [sounds])
+
+  useEffect(() => {
+    let active = true
+    syncPush().then(state => { if (active) setPush(state) }).catch(failure => {
+      console.warn('Could not refresh notifications for this device.', failure)
+      if (active) {
+        setPush('off')
+        setPushNotice('Notifications could not be refreshed on this device. Tap the bell to turn them on again.')
+      }
+    })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -128,6 +144,33 @@ export function Wall({ onNavigate, onLogout, loggingOut }: {
     setSoundEnabled(enabled)
     setSoundNotice(saved ? '' : 'This browser could not save your sound setting. It applies until you leave the wall.')
     if (enabled) playSound('add')
+  }
+
+  async function togglePush() {
+    if (push === 'unsupported') {
+      setPushNotice('This browser cannot show notifications. On Android, open the site in Chrome and install it to your home screen.')
+      return
+    }
+    if (push === 'blocked') {
+      setPushNotice('Notifications are blocked for this site. Allow them in your browser’s site settings, then tap the bell again.')
+      setPush(await syncPush().catch(() => 'blocked' as const))
+      return
+    }
+    setPushBusy(true)
+    setPushNotice('')
+    try {
+      if (push === 'on') {
+        await disablePush()
+        setPush('off')
+      } else {
+        await enablePush()
+        setPush('on')
+        setPushNotice('Notifications are on for this device.')
+      }
+    } catch (failure) {
+      setPushNotice(failure instanceof Error ? failure.message : 'Notifications could not be changed. Please retry.')
+      if (Notification.permission === 'denied') setPush('blocked')
+    } finally { setPushBusy(false) }
   }
 
   function openAddPanel() {
@@ -189,6 +232,14 @@ export function Wall({ onNavigate, onLogout, loggingOut }: {
               {soundEnabled ? <path d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" /> : <path d="m16 9 5 6m0-6-5 6" />}
             </svg>
           </button>
+          <button className="icon-button" type="button" onClick={() => void togglePush()} disabled={pushBusy}
+            aria-label="New memory and chat notifications" aria-pressed={push === 'on'}
+            title={push === 'on' ? 'Turn off notifications on this device' : 'Get notified about new memories and chats'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zm4 4a2 2 0 0 0 4 0" />
+              {push !== 'on' && <path d="m4 4 16 16" />}
+            </svg>
+          </button>
           <button className="icon-button" type="button" onClick={onLogout} disabled={loggingOut}
             aria-label={loggingOut ? 'Logging out...' : 'Log out'} title="Log out">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -205,6 +256,7 @@ export function Wall({ onNavigate, onLogout, loggingOut }: {
       </div>
     </header>
     {soundNotice && <p className="fine-print" role="status">{soundNotice}</p>}
+    {pushNotice && <p className="fine-print" role="status">{pushNotice}</p>}
     {showUpload && <UploadPanel onWriteNote={() => {
       setShowUpload(false)
       setShowNoteComposer(true)

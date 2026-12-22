@@ -1,9 +1,10 @@
 import { env, exports } from 'cloudflare:workers'
-import { applyD1Migrations, reset, type D1Migration } from 'cloudflare:test'
+import { applyD1Migrations, createExecutionContext, reset, waitOnExecutionContext, type D1Migration } from 'cloudflare:test'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import type { Env } from '../worker/env'
 import { cleanup } from '../worker/cleanup'
 import worker from '../worker'
+import { toBase64Url } from '../worker/web-push'
 
 declare global {
   namespace Cloudflare {
@@ -712,5 +713,192 @@ describe('Little Us chats', () => {
 
     mockOpenAI(reply({ ...validChat(), summary: '' }))
     expect((await newChat(dev, { force: true })).status).toBe(502)
+  })
+})
+
+describe('push notifications', () => {
+  // RFC 8291 Appendix A application server keys, reused as test VAPID keys.
+  const vapid = {
+    VAPID_PUBLIC_KEY: 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8',
+    VAPID_PRIVATE_KEY: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw',
+    VAPID_SUBJECT: 'mailto:us@example.com',
+  }
+  const pushEnv = (extra: Partial<Env> = {}) => ({ ...env, ...vapid, ...extra })
+  const sessions = { a: 'a'.repeat(64), b: 'b'.repeat(64), c: 'c'.repeat(64) }
+  const hex = async (value: string) => Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))).toString('hex')
+
+  async function addSession(token: string, { expiresAt = Date.now() + 60_000, version }: { expiresAt?: number; version?: string } = {}) {
+    await env.DB.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)').bind(
+      await hex(token), Date.now(), expiresAt, version ?? await hex(env.PASSWORD_VERIFIER),
+    ).run()
+  }
+
+  async function as(token: string, path: string, init: RequestInit = {}, extra: Partial<Env> = {}) {
+    const headers = new Headers(init.headers)
+    headers.set('Cookie', `__Host-space=${token}`)
+    if (!headers.has('Origin')) headers.set('Origin', origin)
+    const ctx = createExecutionContext()
+    const response = await worker.fetch(new Request(`${origin}${path}`, { ...init, headers }), pushEnv(extra), ctx)
+    await waitOnExecutionContext(ctx)
+    return response
+  }
+  const body = (method: string, value: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) })
+
+  async function device(name: string) {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']) as CryptoKeyPair
+    const publicKey = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey) as ArrayBuffer)
+    const auth = crypto.getRandomValues(new Uint8Array(16))
+    return {
+      endpoint: `https://fcm.googleapis.com/fcm/send/${name}`,
+      keys: { p256dh: toBase64Url(publicKey), auth: toBase64Url(auth) },
+      async read(message: Uint8Array) {
+        const hkdf = async (salt: Uint8Array, ikm: Uint8Array, info: string | Uint8Array, length: number) => new Uint8Array(await crypto.subtle.deriveBits(
+          { name: 'HKDF', hash: 'SHA-256', salt, info: typeof info === 'string' ? new TextEncoder().encode(info) : info },
+          await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), length * 8))
+        const salt = message.slice(0, 16)
+        const serverPublic = message.slice(21, 21 + message[20])
+        const server = await crypto.subtle.importKey('raw', serverPublic, { name: 'ECDH', namedCurve: 'P-256' }, false, [])
+        const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: server } as SubtleCryptoDeriveKeyAlgorithm, pair.privateKey, 256))
+        const info = new Uint8Array([...new TextEncoder().encode('WebPush: info\0'), ...publicKey, ...serverPublic])
+        const ikm = await hkdf(auth, secret, info, 32)
+        const key = await crypto.subtle.importKey('raw', await hkdf(salt, ikm, 'Content-Encoding: aes128gcm\0', 16), 'AES-GCM', false, ['decrypt'])
+        const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: await hkdf(salt, ikm, 'Content-Encoding: nonce\0', 12) },
+          key, message.slice(21 + message[20])))
+        expect(plain.at(-1)).toBe(2)
+        return JSON.parse(new TextDecoder().decode(plain.slice(0, -1))) as unknown
+      },
+    }
+  }
+  type Device = Awaited<ReturnType<typeof device>>
+
+  async function subscribe(token: string, target: Device, extra: Partial<Env> = {}) {
+    return as(token, '/api/push/subscription', body('PUT', { endpoint: target.endpoint, keys: target.keys }), extra)
+  }
+
+  function mockPush(status = 201, openAI?: () => Response) {
+    const sent: { endpoint: string; headers: Headers; body: Uint8Array }[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const request = new Request(input, init)
+      if (request.url === 'https://api.openai.com/v1/chat/completions' && openAI) return openAI()
+      sent.push({ endpoint: request.url, headers: request.headers, body: new Uint8Array(await request.arrayBuffer()) })
+      return new Response(null, { status })
+    })
+    return sent
+  }
+
+  beforeEach(async () => {
+    await addSession(sessions.a)
+    await addSession(sessions.b)
+  })
+
+  it('shares the public key only with signed-in devices', async () => {
+    expect((await call('/api/push/key')).status).toBe(401)
+    expect(await (await as(sessions.a, '/api/push/key')).json()).toEqual({ publicKey: vapid.VAPID_PUBLIC_KEY })
+    expect(await (await as(sessions.a, '/api/push/key', {}, { VAPID_PRIVATE_KEY: undefined })).json()).toEqual({ publicKey: null })
+  })
+
+  it('accepts only well-formed subscriptions to known push services', async () => {
+    const phone = await device('phone')
+    expect((await subscribe(sessions.a, phone, { VAPID_PUBLIC_KEY: undefined })).status).toBe(503)
+    expect((await as(sessions.a, '/api/push/subscription', { ...body('PUT', { endpoint: phone.endpoint, keys: phone.keys }), headers: {
+      'Content-Type': 'application/json', Origin: 'https://evil.example',
+    } })).status).toBe(403)
+    for (const bad of [
+      { endpoint: 'https://example.com/push', keys: phone.keys },
+      { endpoint: 'http://fcm.googleapis.com/fcm/send/x', keys: phone.keys },
+      { endpoint: phone.endpoint, keys: { ...phone.keys, p256dh: 'short' } },
+      { endpoint: phone.endpoint, keys: { ...phone.keys, auth: phone.keys.p256dh } },
+    ]) {
+      expect((await as(sessions.a, '/api/push/subscription', body('PUT', bad))).status).toBe(400)
+    }
+    expect((await subscribe(sessions.a, phone)).status).toBe(204)
+    expect((await subscribe(sessions.a, phone)).status).toBe(204)
+    const { results } = await env.DB.prepare('SELECT endpoint, session_hash FROM push_subscriptions').all()
+    expect(results).toEqual([{ endpoint: phone.endpoint, session_hash: await hex(sessions.a) }])
+  })
+
+  it('notifies other devices but not the one that added a note', async () => {
+    const [mine, theirs] = [await device('mine'), await device('theirs')]
+    await subscribe(sessions.a, mine)
+    await subscribe(sessions.b, theirs)
+    const sent = mockPush()
+    expect((await as(sessions.a, '/api/notes', body('POST', { text: 'Thinking of you' }))).status).toBe(201)
+    expect(sent.map(entry => entry.endpoint)).toEqual([theirs.endpoint])
+    const [push] = sent
+    expect(push.headers.get('Content-Encoding')).toBe('aes128gcm')
+    expect(push.headers.get('TTL')).toBe('86400')
+    expect(push.headers.get('Authorization')).toMatch(new RegExp(`^vapid t=[\\w-]+\\.[\\w-]+\\.[\\w-]+, k=${vapid.VAPID_PUBLIC_KEY}$`))
+    expect(await theirs.read(push.body)).toEqual({ type: 'memory' })
+  })
+
+  it('notifies once when a photo or video is published, not when finalize is retried', async () => {
+    cookie = `__Host-space=${sessions.a}`
+    const theirs = await device('theirs')
+    await subscribe(sessions.b, theirs)
+    const sent = mockPush()
+    const init = await (await startUpload()).json() as { id: string }
+    await uploadObject(init.id, 'media')
+    await uploadObject(init.id, 'preview')
+    expect(sent).toHaveLength(0)
+    expect((await as(sessions.a, `/api/uploads/${init.id}/finalize`, { method: 'POST' })).status).toBe(200)
+    expect((await as(sessions.a, `/api/uploads/${init.id}/finalize`, { method: 'POST' })).status).toBe(200)
+    expect(sent).toHaveLength(1)
+    expect(await theirs.read(sent[0].body)).toEqual({ type: 'memory' })
+  })
+
+  it('notifies when a new Little Us chat is written, not when the current one is reused', async () => {
+    const theirs = await device('theirs')
+    await subscribe(sessions.b, theirs)
+    const chat = {
+      summary: 'They plan a picnic.',
+      messages: Array.from({ length: 6 }, (_, index) => ({ speaker: index % 2 ? 'mr-nair' : 'ash', text: `Line ${index}`, motion: 'talk' })),
+    }
+    const sent = mockPush(201, () => Response.json({ choices: [{ message: { content: JSON.stringify(chat) } }] }))
+    const ai = { OPENAI_API_KEY: 'test-key', OPENAI_MODEL: 'test-model' }
+    expect((await as(sessions.a, '/api/little-us/profile', body('PUT', { text: 'Ash and Mr. Nair love picnics.' }), ai)).status).toBe(200)
+    expect(await (await as(sessions.a, '/api/little-us/chat', body('POST', {}), ai)).json()).toMatchObject({ fresh: true })
+    expect(await (await as(sessions.b, '/api/little-us/chat', body('POST', {}), ai)).json()).toMatchObject({ fresh: false })
+    expect(sent).toHaveLength(1)
+    expect(await theirs.read(sent[0].body)).toEqual({ type: 'chat' })
+  })
+
+  it('removes subscriptions the push service reports gone and keeps them on other failures', async () => {
+    const theirs = await device('theirs')
+    await subscribe(sessions.b, theirs)
+    const count = async () => (await env.DB.prepare('SELECT COUNT(*) AS n FROM push_subscriptions').first<{ n: number }>())!.n
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockPush(500)
+    await as(sessions.a, '/api/notes', body('POST', { text: 'One' }))
+    expect(await count()).toBe(1)
+    mockPush(410)
+    await as(sessions.a, '/api/notes', body('POST', { text: 'Two' }))
+    expect(await count()).toBe(0)
+  })
+
+  it('never notifies logged-out, expired, or pre-rotation sessions', async () => {
+    const [b, c, d] = [await device('b'), await device('c'), await device('d')]
+    await subscribe(sessions.b, b)
+    await addSession(sessions.c)
+    await subscribe(sessions.c, c)
+    await addSession('e'.repeat(64))
+    await subscribe('e'.repeat(64), d)
+    expect((await as(sessions.b, '/api/logout', { method: 'POST' })).status).toBe(200)
+    await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').bind(Date.now() - 1, await hex(sessions.c)).run()
+    await env.DB.prepare('UPDATE sessions SET auth_version = ? WHERE token_hash = ?').bind('old', await hex('e'.repeat(64))).run()
+    const sent = mockPush()
+    await as(sessions.a, '/api/notes', body('POST', { text: 'Anyone there?' }))
+    expect(sent).toHaveLength(0)
+    await cleanup(env)
+    const { results } = await env.DB.prepare('SELECT endpoint FROM push_subscriptions').all()
+    expect(results).toEqual([{ endpoint: d.endpoint }])
+  })
+
+  it('lets a device turn notifications off', async () => {
+    const theirs = await device('theirs')
+    await subscribe(sessions.b, theirs)
+    expect((await as(sessions.a, '/api/push/subscription', body('DELETE', { endpoint: theirs.endpoint }))).status).toBe(204)
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM push_subscriptions').first()).toEqual({ n: 1 })
+    expect((await as(sessions.b, '/api/push/subscription', body('DELETE', { endpoint: theirs.endpoint }))).status).toBe(204)
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM push_subscriptions').first()).toEqual({ n: 0 })
   })
 })

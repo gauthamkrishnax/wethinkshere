@@ -6,6 +6,7 @@ import {
 } from '../shared/little-us-chat'
 import type { Env } from './env'
 import { HttpError, json, readJson } from './http'
+import type { Notify } from './push'
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
 const cursorPattern = /^(\d{1,15})_([a-f0-9-]{36})$/i
@@ -158,7 +159,7 @@ async function generate(env: Env, type: ChatType, profile: string, summaries: st
   return parseGeneratedChat(content, type)
 }
 
-async function createChat(request: Request, env: Env): Promise<Response> {
+async function createChat(request: Request, env: Env, notify: Notify): Promise<Response> {
   const body = await readJson(request)
   if (body.force !== undefined && body.force !== true) throw new HttpError(400, 'force must be true when provided.')
   const force = body.force === true
@@ -213,6 +214,7 @@ async function createChat(request: Request, env: Env): Promise<Response> {
       env.DB.prepare('INSERT INTO little_us_chats (id, type, summary, messages, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
         .bind(row.id, row.type, row.summary, row.messages, row.created_at, row.expires_at),
     ])
+    notify('chat')
     return respond(env, row, true)
   } finally {
     await releaseLock(env, token)
@@ -258,12 +260,12 @@ async function deleteChat(env: Env, id: string): Promise<Response> {
   return new Response(null, { status: 204 })
 }
 
-export async function littleUsChatRoute(request: Request, env: Env): Promise<Response> {
+export async function littleUsChatRoute(request: Request, env: Env, notify: Notify): Promise<Response> {
   const path = new URL(request.url).pathname
   const { method } = request
   if (path === '/api/little-us/profile' && method === 'GET') return json(await readProfile(env))
   if (path === '/api/little-us/profile' && method === 'PUT') return saveProfile(request, env)
-  if (path === '/api/little-us/chat' && method === 'POST') return createChat(request, env)
+  if (path === '/api/little-us/chat' && method === 'POST') return createChat(request, env, notify)
   if (path === '/api/little-us/chats' && method === 'GET') return listChats(request, env)
   const match = /^\/api\/little-us\/chats\/([^/]+)$/.exec(path)
   if (match && method === 'GET') return getChat(env, match[1])
