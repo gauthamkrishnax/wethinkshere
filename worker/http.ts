@@ -58,6 +58,7 @@ export function protectResponse(response: Response, request: Request, privateRes
   headers.set('X-Content-Type-Options', 'nosniff')
   headers.set('Referrer-Policy', 'no-referrer')
   headers.set('X-Frame-Options', 'DENY')
+  headers.set('X-Robots-Tag', 'noindex, nofollow')
   headers.set('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
   if (privateResponse) headers.set('Cache-Control', 'private, no-store')
   return new Response(request.method === 'HEAD' ? null : response.body, {

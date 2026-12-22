@@ -68,6 +68,7 @@ describe('shared-password access', () => {
       const response = await worker.fetch(request, { ...env, PASSWORD_HINT: hint })
       expect(response.status).toBe(200)
       expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+      expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow')
       expect(response.headers.get('Set-Cookie')).toBeNull()
       expect(await response.json()).toEqual({ hint })
     }
