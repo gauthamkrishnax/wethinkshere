@@ -128,8 +128,8 @@ preparation plays the clip at its normal speed and is limited to two minutes.
 Clips already within the size, resolution, and bitrate targets are left alone.
 If optimization is unavailable, fails, or does not make the file smaller, a
 supported original up to 80 MB can still be selected explicitly; original
-metadata may remain. If the original is over the upload limit, trim or convert
-the clip first.
+metadata may remain. The upload panel explains why the original is offered.
+If the original is over the upload limit, trim or convert the clip first.
 
 Microsoft Dev Tunnels have a separate 16 MB request limit. A video under
 80 MB can still get HTTP 413 through a tunnel; trim or compress it before

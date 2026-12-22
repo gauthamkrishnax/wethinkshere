@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  fitWithin, selectPhotoVersion, selectVideoMime, shouldCompressVideo, verifyVideoEncoding,
+  fitWithin, selectPhotoVersion, selectVideoMime, shouldCompressVideo, verifyVideoEncoding, videoEncodingSize,
 } from '../src/media-policy'
 
 describe('photo preparation policy', () => {
@@ -46,6 +46,14 @@ describe('photo preparation policy', () => {
   })
 
   describe('video preparation policy', () => {
+    it.each([
+      [1920, 1088, { width: 1280, height: 724 }],
+      [1088, 1920, { width: 724, height: 1280 }],
+      [641, 361, { width: 640, height: 360 }],
+    ])('gives the video encoder even dimensions without upscaling %sx%s', (width, height, expected) => {
+      expect(videoEncodingSize(width, height)).toEqual(expected)
+    })
+
     it('compresses videos above 720p or above the target bitrate', () => {
       expect(shouldCompressVideo(20_000_000, 1920, 1080, 60)).toBe(true)
       expect(shouldCompressVideo(25_000_000, 1280, 720, 60)).toBe(true)

@@ -1,7 +1,7 @@
 import { isPhotoMime, isVideoMime, PHOTO_LIMIT, VIDEO_LIMIT, PREVIEW_LIMIT, type MediaKind, type MediaMime } from '../shared/media'
 import {
   AUDIO_BITRATE, fitWithin, selectPhotoVersion, selectVideoMime, shouldCompressVideo,
-  VIDEO_BITRATE, VIDEO_MAX_EDGE, verifyVideoEncoding,
+  VIDEO_BITRATE, verifyVideoEncoding, videoEncodingSize,
 } from './media-policy'
 
 export interface VideoCompressionProgress {
@@ -23,9 +23,9 @@ export interface PreparedMedia {
   requiresConsent: boolean
 }
 
-function canvasFor(width: number, height: number, limit: number) {
+function canvasFor(size: { width: number; height: number }) {
   const canvas = document.createElement('canvas')
-  Object.assign(canvas, fitWithin(width, height, limit))
+  Object.assign(canvas, size)
   const context = canvas.getContext('2d')
   if (!context) throw new Error('This browser cannot prepare images. Try an up-to-date browser.')
   return { canvas, context }
@@ -60,10 +60,10 @@ async function preparePhoto(file: File, signal: AbortSignal): Promise<PreparedMe
   try {
     signal.throwIfAborted()
     if (bitmap.width * bitmap.height > 60_000_000) throw new Error('This photo exceeds 60 megapixels. Resize it before uploading.')
-    const thumb = canvasFor(bitmap.width, bitmap.height, 480)
+    const thumb = canvasFor(fitWithin(bitmap.width, bitmap.height, 480))
     thumb.context.drawImage(bitmap, 0, 0, thumb.canvas.width, thumb.canvas.height)
     const preview = await encode(thumb.canvas, PREVIEW_LIMIT)
-    const full = canvasFor(bitmap.width, bitmap.height, 2560)
+    const full = canvasFor(fitWithin(bitmap.width, bitmap.height, 2560))
     full.context.drawImage(bitmap, 0, 0, full.canvas.width, full.canvas.height)
     let optimized: Blob
     try {
@@ -127,21 +127,23 @@ async function verifyEncodedVideo(
   probe.preload = 'auto'
   let captured: MediaStream | undefined
   try {
-    const loaded = videoEvent(probe, 'loadeddata', signal)
-    probe.src = url
-    probe.load()
-    await loaded
-    const seek = videoEvent(probe, 'seeked', signal)
-    probe.currentTime = expected.duration / 2
-    await seek
-    captured = hasCapture(probe) ? probe.captureStream() : undefined
+    try {
+      const loaded = videoEvent(probe, 'loadeddata', signal)
+      probe.src = url
+      probe.load()
+      await loaded
+      const seek = videoEvent(probe, 'seeked', signal)
+      probe.currentTime = expected.duration / 2
+      await seek
+      captured = hasCapture(probe) ? probe.captureStream() : undefined
+    } catch (error) {
+      signal.throwIfAborted()
+      throw new Error('The browser could not play, seek, or inspect audio in the compressed video.', { cause: error })
+    }
     verifyVideoEncoding({
       width: probe.videoWidth, height: probe.videoHeight, duration: probe.duration,
       audioTracks: captured?.getAudioTracks().length ?? 0,
     }, expected)
-  } catch (error) {
-    signal.throwIfAborted()
-    throw new Error('The browser could not verify playback, audio, or seeking of the compressed video.', { cause: error })
   } finally {
     captured?.getTracks().forEach(track => track.stop())
     probe.removeAttribute('src')
@@ -168,12 +170,11 @@ async function compressVideo(
     video.currentTime = 0
     await seek
   }
-  const source = video.captureStream()
-  const { canvas, context } = canvasFor(video.videoWidth, video.videoHeight, VIDEO_MAX_EDGE)
+  const { canvas, context } = canvasFor(videoEncodingSize(video.videoWidth, video.videoHeight))
   if (typeof canvas.captureStream !== 'function') {
-    source.getTracks().forEach(track => track.stop())
     throw new Error('This browser cannot capture resized video.')
   }
+  const source = video.captureStream()
   const audio = source.getAudioTracks()
   if (!audio.length) {
     source.getTracks().forEach(track => track.stop())
@@ -264,7 +265,7 @@ async function prepareVideo(
     video.load()
     await loaded
     if (!Number.isFinite(video.duration) || video.duration <= 0) throw new Error('The video has no valid duration.')
-    const thumb = canvasFor(video.videoWidth, video.videoHeight, 480)
+    const thumb = canvasFor(fitWithin(video.videoWidth, video.videoHeight, 480))
     thumb.context.drawImage(video, 0, 0, thumb.canvas.width, thumb.canvas.height)
     const preview = await encode(thumb.canvas, PREVIEW_LIMIT)
     let result: { blob: Blob; width: number; height: number } | undefined
