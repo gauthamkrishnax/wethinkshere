@@ -28,6 +28,15 @@ export function fitWithin(width: number, height: number, limit: number) {
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
 }
 
+export function videoEncodingSize(width: number, height: number) {
+  const fitted = fitWithin(width, height, VIDEO_MAX_EDGE)
+  // H.264 encoders can round odd dimensions down.
+  const evenWidth = fitted.width - fitted.width % 2
+  const evenHeight = fitted.height - fitted.height % 2
+  if (!evenWidth || !evenHeight) throw new Error('The video is too narrow or short to re-encode.')
+  return { width: evenWidth, height: evenHeight }
+}
+
 export function selectPhotoVersion(
   originalSize: number, encodedSize: number, width: number, height: number, mime: string,
 ): 'original' | 'encoded' {
@@ -45,8 +54,13 @@ export function verifyVideoEncoding(actual: VideoMetadata & { audioTracks: numbe
   const tolerance = Math.max(0.1, expected.duration * 0.005)
   // MediaRecorder can pad the end slightly; do not allow extra truncation.
   if (!Number.isFinite(actual.duration) || actual.duration <= 0 ||
-      durationDrift < -tolerance || durationDrift > Math.max(0.2, tolerance) ||
-      actual.width !== expected.width || actual.height !== expected.height || actual.audioTracks < 1) {
-    throw new Error('The encoded video lost audio, changed dimensions, or has an invalid timeline.')
+      durationDrift < -tolerance || durationDrift > Math.max(0.2, tolerance)) {
+    throw new Error('The compressed video did not match the original timeline.')
+  }
+  if (actual.width !== expected.width || actual.height !== expected.height) {
+    throw new Error('The compressed video did not have the expected dimensions.')
+  }
+  if (actual.audioTracks < 1) {
+    throw new Error('The compressed video did not keep its audio track.')
   }
 }
