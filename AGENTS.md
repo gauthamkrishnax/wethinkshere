@@ -25,6 +25,7 @@ Existing commands from `package.json`:
 | `pnpm dev:worker` | Build and serve the full app in Wrangler locally |
 | `pnpm dev:api` | Start the local Worker API against an existing frontend build |
 | `pnpm auth:setup` | Interactively create a local verifier in ignored `.dev.vars` |
+| `pnpm push:keys mailto:…` | Print VAPID keys; pipe `node scripts/push-keys.mjs --secrets …` into `wrangler secret bulk` |
 | `pnpm db:local` | Apply local D1 migrations |
 | `pnpm test` | Run Workers-compatible integration and preparation-policy tests |
 | `pnpm build` | Check frontend/Worker types and build with Vite |
@@ -63,7 +64,10 @@ database IDs or set production secrets without authorization.
 - Authenticate every catalogue and media operation, including thumbnails,
   video Range requests, and `HEAD`.
 - Default protected responses to `Cache-Control: private, no-store`; do not
-  introduce public or offline caches for private media.
+  introduce public or offline caches for private media. The service worker
+  (`public/sw.js`) only shows notifications; do not add a fetch handler or cache.
+- Push payloads carry only the event type; never put media, note text, chat
+  lines, or sender details in a notification.
 - Never commit secrets or log passwords, tokens, cookies, or private media bodies.
 
 ## Media and upload invariants

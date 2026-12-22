@@ -23,14 +23,16 @@ function sessionToken(request: Request): string | undefined {
     .find(part => part.startsWith(`${cookieName}=`))?.slice(cookieName.length + 1)
 }
 
-export async function requireSession(request: Request, env: Env): Promise<void> {
+/** Returns the stored hash of the current session token. */
+export async function requireSession(request: Request, env: Env): Promise<string> {
   const version = await digest(verifier(env))
   const token = sessionToken(request)
   if (!token || !/^[a-f0-9]{64}$/.test(token)) throw new HttpError(401, 'Please unlock your space.')
   const session = await env.DB.prepare(
     'SELECT token_hash FROM sessions WHERE token_hash = ? AND expires_at > ? AND auth_version = ?',
-  ).bind(await digest(token), Date.now(), version).first()
+  ).bind(await digest(token), Date.now(), version).first<{ token_hash: string }>()
   if (!session) throw new HttpError(401, 'Your session expired. Please unlock your space again.')
+  return session.token_hash
 }
 
 export async function login(request: Request, env: Env): Promise<Response> {
@@ -62,6 +64,12 @@ export async function login(request: Request, env: Env): Promise<Response> {
 
 export async function logout(request: Request, env: Env): Promise<Response> {
   const token = sessionToken(request)
-  if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await digest(token)).run()
+  if (token) {
+    const hash = await digest(token)
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM push_subscriptions WHERE session_hash = ?').bind(hash),
+      env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(hash),
+    ])
+  }
   return json({ authenticated: false }, 200, { 'Set-Cookie': `${cookieName}=; ${cookieOptions}; Max-Age=0` })
 }

@@ -1,6 +1,7 @@
 import { countNoteCharacters, NOTE_LIMIT, type NoteItem } from '../shared/media'
 import type { Env } from './env'
 import { HttpError, json, readJson } from './http'
+import type { Notify } from './push'
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
 
@@ -31,11 +32,12 @@ async function findNote(env: Env, id: string): Promise<NoteRow> {
   return row
 }
 
-async function createNote(request: Request, env: Env): Promise<Response> {
+async function createNote(request: Request, env: Env, notify: Notify): Promise<Response> {
   const text = noteText((await readJson(request)).text)
   const row: NoteRow = { id: crypto.randomUUID(), text, created_at: Date.now() }
   await env.DB.prepare('INSERT INTO notes (id, text, created_at) VALUES (?, ?, ?)')
     .bind(row.id, row.text, row.created_at).run()
+  notify('memory')
   return json(noteItem(row), 201)
 }
 
@@ -54,9 +56,9 @@ async function deleteNote(env: Env, id: string): Promise<Response> {
   return json({ deleted: true })
 }
 
-export async function notesRoute(request: Request, env: Env): Promise<Response> {
+export async function notesRoute(request: Request, env: Env, notify: Notify): Promise<Response> {
   const path = new URL(request.url).pathname
-  if (path === '/api/notes' && request.method === 'POST') return createNote(request, env)
+  if (path === '/api/notes' && request.method === 'POST') return createNote(request, env, notify)
 
   const match = /^\/api\/notes\/([^/]+)$/.exec(path)
   if (match && request.method === 'PATCH') return updateNote(request, env, match[1])

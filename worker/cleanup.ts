@@ -12,6 +12,7 @@ export async function cleanup(env: Env): Promise<void> {
   const now = Date.now()
   const cutoff = now - 24 * 60 * 60 * 1000
   await env.DB.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now).run()
+  await env.DB.prepare('DELETE FROM push_subscriptions WHERE session_hash NOT IN (SELECT token_hash FROM sessions)').run()
   // Claim stale records before touching R2 so concurrent finalization cannot win.
   await env.DB.prepare("UPDATE media SET state = 'deleting' WHERE state = 'pending' AND created_at < ?").bind(cutoff).run()
   const deleting = await env.DB.prepare("SELECT id FROM media WHERE state = 'deleting' LIMIT 100").all<{ id: string }>()

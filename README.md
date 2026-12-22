@@ -52,6 +52,7 @@ serves a built frontend; rebuild/restart it after frontend changes.
 | `pnpm dev:api` | Local Worker/D1/R2; requires an existing frontend build |
 | `pnpm dev:worker` | Build and serve the full app locally with Wrangler |
 | `pnpm auth:setup` | Create the local shared-password verifier interactively |
+| `pnpm push:keys mailto:you@example.com` | Print new VAPID keys for push notifications |
 | `pnpm db:local` | Apply D1 migrations to local storage only |
 | `pnpm test` | Run integration/policy tests in the Workers runtime |
 | `pnpm check:worker` | Type-check the Worker and its tests |
@@ -93,6 +94,37 @@ your local password or remote resources.
 From the app, anyone with the shared password can view, upload, download, and delete.
 This is not end-to-end encryption; Cloudflare and the account operator control
 the server-side resources. Logout cannot erase already downloaded files.
+
+## App install and notifications
+
+The site is an installable web app (manifest, icons, and `/sw.js`). On Android,
+open it in Chrome and choose **Add to Home screen** or **Install app**. Notifications
+are tested for Android Chrome only.
+
+Tap the bell on the wall to turn notifications on for that device. A device is
+notified when a photo, video, or note becomes ready, or when a new Little Us chat
+is written. It is not notified about its own actions. Several memories collapse
+into one updating “N new memories” notification until it is opened or dismissed.
+
+- Push messages contain only the event type and show generic text. They never
+  include media, note text, chat lines, or the sender.
+- The service worker only shows notifications. It has no fetch handler and caches
+  nothing, so private media and the catalogue are never stored offline.
+- Subscriptions are tied to the device's session. Logout, session expiry, and
+  password rotation stop that device's notifications; turning the bell on again
+  after unlocking resumes them. Push services that report a subscription as gone
+  cause it to be removed. At most 20 devices can subscribe.
+- Push services (Google FCM for Chrome) deliver the encrypted message and see
+  only its timing and size.
+
+For local testing, generate keys and append them to the ignored `.dev.vars`:
+
+```sh
+node scripts/push-keys.mjs mailto:you@example.com >> .dev.vars
+```
+
+Push requires a secure context (`localhost` or trusted HTTPS). Without keys the
+bell explains that notifications are not set up and nothing is sent.
 
 ## Media behavior
 
@@ -312,7 +344,15 @@ and complete real-phone checks first:
    ```
    Do not set `LITTLE_US_DEV_REGENERATE` in production. Set an OpenAI usage
    limit for the key.
-10. Configure available Cloudflare usage/billing notifications and a suitable
+10. To enable notifications, generate separate production VAPID keys and set
+   them as production Worker secrets without printing them:
+   ```sh
+   node scripts/push-keys.mjs --secrets mailto:you@example.com | pnpm exec wrangler secret bulk --env production
+   ```
+   The `push_subscriptions` migration is applied by the deploy workflow. Do not
+   change these keys casually: existing devices must tap the bell again after
+   rotation.
+11. Configure available Cloudflare usage/billing notifications and a suitable
    Workers spending limit. Alerts are not a guaranteed hard spending cap.
 
 ### Rotation, recovery, and backups
@@ -351,6 +391,8 @@ versions cannot recreate originals discarded by browser optimization.
 - [ ] Check local/protected response behavior over trusted HTTPS.
 - [ ] Verify production CPU use for password verification and selected plan.
 - [ ] Verify public R2 access is disabled and independent backups can be restored.
+- [ ] Install the app on both Android phones, enable the bell on each, and check
+      that a memory or chat on one phone notifies only the other.
 
 Do not claim universal codec compatibility, guaranteed free operation,
 end-to-end encryption, or original-media backup.

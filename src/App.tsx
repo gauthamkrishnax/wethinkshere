@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type MouseEvent } from 'react'
 import { api, ApiError, sendJson } from './api'
+import { forgetPushOnThisDevice } from './push'
 import { Brand } from './components/Brand'
 import { LittleUs, littleUsPath } from './components/LittleUs'
 import { Wall } from './components/Wall'
@@ -97,6 +98,7 @@ export default function App() {
     setBusy(true)
     setError('')
     try {
+      await forgetPushOnThisDevice().catch(failure => console.warn('Could not turn off notifications on this device.', failure))
       await api('/api/logout', { method: 'POST' })
       setPhase('locked')
       setPassword('')
