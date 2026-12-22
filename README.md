@@ -178,11 +178,12 @@ data may remain for roughly 48 hours; interrupted late writes may need a later
 sweep. R2/D1 are not one atomic transaction.
 
 The wall loads more memories as you scroll sideways and stops at the end
-without repeating them. It uses cursor pagination, virtualized gallery pages,
+without repeating them. It uses cursor pagination, virtualized gallery tiles,
 lazy previews, no video-grid autoplay, and authenticated single-range video
-delivery. Gallery pages use at least two rows when there are enough memories,
-and no tile takes more than half the gallery height. A lone memory leaves space
-for a second row. Tiles keep their aspect ratios, so page widths vary.
+delivery. The film roll uses two continuous rows with an 8 px gap between tiles
+and 12 px of padding at each end of the strip. Photos and videos keep their
+aspect ratios without exceeding half the gallery height. A lone memory leaves
+the second row empty, and a shorter row leaves space only at the end.
 To keep later memories discoverable, the wall drifts slowly sideways
 and bounces between its ends; touching, scrolling, or keyboard focus pauses it,
 and it resumes after three seconds idle. Tiles reveal one after another,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { wallItemKey, type WallItem } from '../../shared/media'
-import { galleryPages, galleryPageWindow, type GalleryPage, type GallerySize } from '../gallery-layout'
+import { galleryRows, galleryTileWindow, type GallerySize, type GalleryTile } from '../gallery-layout'
 import { driftSecondsPerScreen, driftStep, type DriftState } from '../gallery-motion'
 import { prefersReducedMotion } from '../viewer-zoom'
 
@@ -41,29 +41,13 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
   const [reveals, setReveals] = useState<ReadonlyMap<string, number | 'done'>>(new Map())
   const [size, setSize] = useState<GallerySize | null>(null)
   const [scrollLeft, setScrollLeft] = useState(0)
-  const [focusedPage, setFocusedPage] = useState<number | null>(null)
-  const pages = useMemo(() => {
-    if (!size) return []
-    // Lay out batches separately so appending a batch never repacks earlier pages.
-    const result: GalleryPage[] = []
-    for (const batch of batches) {
-      const batchPages = galleryPages(batch, size)
-      if (!batchPages) return undefined
-      result.push(...batchPages)
-    }
-    return result
-  }, [batches, size])
-  // Pages fill the height, so their widths vary; place each one after the last.
-  const spans = useMemo(() => {
-    let left = trackEndPadding
-    return (pages ?? []).map(page => {
-      const span = { left, width: page.width }
-      left += page.width + (size?.gap ?? 0)
-      return span
-    })
-  }, [pages, size])
-  const lastSpan = spans.at(-1)
-  const trackWidth = lastSpan ? lastSpan.left + lastSpan.width + trackEndPadding : 0
+  const [focusedTile, setFocusedTile] = useState<string | null>(null)
+  const rows = useMemo(() => size ? galleryRows(batches.flat(), size) : [], [batches, size])
+  const contentWidth = Math.max(0, ...rows.map(row => {
+    const last = row.at(-1)
+    return last ? last.left + last.width : 0
+  }))
+  const trackWidth = contentWidth ? contentWidth + 2 * trackEndPadding : 0
   const overflowing = Boolean(size && trackWidth > size.width)
 
   useEffect(() => {
@@ -76,7 +60,7 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
       const width = region.clientWidth
       const height = region.clientHeight
       const gap = Number.parseFloat(getComputedStyle(region).columnGap)
-      setSize(previous => width > gap && height > 0
+      setSize(previous => width > gap && height > gap
         ? previous?.width === width && previous.height === height && previous.gap === gap ? previous : { width, height, gap }
         : null)
       setScrollLeft(Math.round(region.scrollLeft / scrollQuantum) * scrollQuantum)
@@ -227,17 +211,25 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
   }, [])
 
   useEffect(() => {
-    if (pages && size && trackWidth - scrollLeft - size.width <= size.width / 2) onNearEnd?.()
-  }, [pages, size, trackWidth, scrollLeft, onNearEnd])
+    if (size && trackWidth - scrollLeft - size.width <= size.width / 2) onNearEnd?.()
+  }, [size, trackWidth, scrollLeft, onNearEnd])
 
-  function tile(item: WallItem) {
+  function tile({ item, left, top, width, height }: GalleryTile) {
     const revealId = wallItemKey(item)
     const reveal = reveals.get(revealId)
     const motion = reducedMotion || reveal === 'done' ? '' : reveal === undefined ? ' memory-pending' : ' memory-entering'
+    const style = {
+      left: left + trackEndPadding, top, width, height,
+      '--reveal-delay': typeof reveal === 'number' ? `${reveal}ms` : undefined,
+    } as CSSProperties
+    const focus = {
+      onFocus: () => setFocusedTile(revealId),
+      onBlur: () => setFocusedTile(null),
+    }
     if (item.kind === 'note') {
       return <article className={`memory-card${motion}`} key={revealId} ref={trackCard}
         data-memory-id={item.id} data-memory-kind="note" data-reveal-key={revealId}
-        style={{ '--reveal-delay': typeof reveal === 'number' ? `${reveal}ms` : undefined } as CSSProperties}
+        style={style} {...focus}
         onAnimationEnd={event => {
           if (event.target === event.currentTarget && event.animationName === 'memory-enter') {
             setReveals(previous => new Map(previous).set(revealId, 'done'))
@@ -250,9 +242,7 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
     }
     return <article className={`memory-card${motion}`} key={revealId} ref={trackCard}
       data-memory-id={item.id} data-memory-kind="media" data-reveal-key={revealId}
-      style={{
-        '--reveal-delay': typeof reveal === 'number' ? `${reveal}ms` : undefined,
-      } as CSSProperties}
+      style={style} {...focus}
       onAnimationEnd={event => {
         if (event.target === event.currentTarget && event.animationName === 'memory-enter') {
           setReveals(previous => new Map(previous).set(revealId, 'done'))
@@ -275,21 +265,10 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
     </article>
   }
 
-  const tiles = pages && size && galleryPageWindow(spans, size.width, scrollLeft, focusedPage).map(index => {
-    const page = pages[index]
-    return <div className="gallery-page" key={wallItemKey(page.rows[0].items[0])}
-      style={{ left: spans[index].left, width: page.width }}
-      onFocus={() => setFocusedPage(index)}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedPage(null) }}>
-        {page.rows.map(row => <div className="gallery-row" key={wallItemKey(row.items[0])} style={{
-          width: row.width,
-          height: row.height,
-          gridTemplateColumns: row.columns,
-        }}>
-          {row.items.map(tile)}
-        </div>)}
-    </div>
-  })
+  const tiles = size && rows.flatMap(row => {
+    const focused = focusedTile === null ? -1 : row.findIndex(entry => wallItemKey(entry.item) === focusedTile)
+    return galleryTileWindow(row, size.width, scrollLeft - trackEndPadding, focused).map(index => row[index])
+  }).sort((a, b) => a.order - b.order).map(tile)
 
   return <div className="gallery-viewport" ref={viewport} role="region" aria-label="Memories"
     aria-description={overflowing ? 'Use the left and right arrow keys to browse.' : undefined}
@@ -322,7 +301,6 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
         </filter>
       </defs>
     </svg>
-    {pages ? <div className="gallery-pages" style={{ width: trackWidth }}>{tiles}</div>
-      : <p className="error-message" role="alert">Could not arrange these memories. Try resizing the window or reloading the wall.</p>}
+    <div className="gallery-track" style={{ width: trackWidth }}>{tiles}</div>
   </div>
 }

@@ -32,10 +32,12 @@ Exclude:
 - The note editor contains one required text field, a 280-character counter,
   “Save to our wall”, and a way to return to the photo/video picker.
 - Saving a note closes the add panel, announces success, and refreshes the wall.
-- A note is a fixed-ratio tile in the same horizontally drifting gallery. It
-  uses the existing 8 px frame gap and 12 px strip-end padding; it does not add
-  a fixed viewport gutter or cause existing photos to be cropped.
-- The card shows an excerpt that fits its tile. Activating it opens an accessible
+- A note is a tile in the same horizontally drifting gallery. Its width can
+  adapt to keep the two continuous rows closer in length without changing
+  photo aspect ratios or adding gaps between tiles. It uses the existing
+  8 px frame gap and 12 px strip-end padding.
+- The card uses the gallery photo tint's deep cherry shadow for its background
+  and warm pink highlight for its excerpt text. Activating it opens an accessible
   dialog with the full text and Edit, Delete, and Close actions.
 - Editing starts with the existing text. Save and Cancel are explicit. A
   successful edit updates that card in place without changing its creation
@@ -89,8 +91,8 @@ Exclude:
   existing paginated wall feed using a deterministic cursor order.
 - `src/components/Wall.tsx` and `UploadPanel.tsx`: entry point, creation flow,
   refresh, and read/edit/delete dialog state.
-- `src/gallery-layout.ts`, `MemoryGallery.tsx`, and `App.css`: fixed-ratio note
-  layout and styling while retaining media dimensions, frame gaps, virtualization,
+- `src/gallery-layout.ts`, `MemoryGallery.tsx`, and `App.css`: flexible-width note
+  layout and styling while retaining media aspect ratios, frame gaps, virtualization,
   lazy loading, drift, and reduced-motion behavior.
 - `tests/`: focused Worker, validation, pagination, and gallery-layout coverage.
 - `README.md`: document note behavior, privacy, and the 280-character limit.
