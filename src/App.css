@@ -1,20 +1,28 @@
 .app-shell { max-width: 1440px; margin: auto; }
 .wall { --wall-gutter: clamp(14px, 4vw, 56px); position: relative; display: flex; flex-direction: column; height: 100dvh; margin-inline: var(--wall-gutter); padding-bottom: 12px; }
 .wall > :not(.gallery-viewport, dialog) { flex-shrink: 0; }
-.wall-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 0 20px; }
+.wall-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 22px 0 20px; }
 .wordmark { color: var(--red); font-family: "Fredoka Variable", "Nunito Variable", sans-serif; font-size: clamp(30px, 3.2vw, 42px); font-weight: 600; letter-spacing: -.04em; line-height: 1; }
 .login-layout .wordmark { font-size: clamp(48px, 12vw, 64px); text-align: center; }
-.wall-controls { display: flex; align-items: center; gap: clamp(10px, 2vw, 24px); white-space: nowrap; }
-.wall-controls .text-button { color: var(--muted); }
+.wall-controls { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+.wall-controls svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .primary-button, .secondary-button { border: 1px solid transparent; border-radius: 50px; display: inline-flex; align-items: center; justify-content: center; padding: 12px 20px; min-height: 46px; font-size: 14px; font-weight: 700; transition: background .2s, box-shadow .2s, transform .2s; }
 .primary-button { background: var(--red); color: #fff; box-shadow: 0 5px 12px #d2042d26; }
 .primary-button:hover:not(:disabled) { background: #b40c31; box-shadow: 0 7px 16px #d2042d33; transform: translateY(-1px); }
-.primary-button.add-button { width: 48px; height: 48px; padding: 0; font-size: 30px; font-weight: 400; line-height: 1; }
+.primary-button.add-button { width: 44px; height: 44px; min-height: 44px; padding: 0; }
 .secondary-button { background: var(--surface); color: var(--ink); border-color: var(--line); }
 .secondary-button:hover:not(:disabled) { background: var(--blush); }
 .text-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 4px; background: transparent; border: 0; color: inherit; font-size: 13px; text-decoration: none; }
 .text-button:hover:not(:disabled) { text-decoration: underline; }
 .icon-button { min-width: 44px; min-height: 44px; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 50%; font-size: 18px; }
+.wall-utilities { display: flex; border-radius: 999px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.wall-utilities .icon-button { display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--muted); }
+.wall-utilities .icon-button:hover:not(:disabled), .wall-utilities .icon-button[aria-pressed="true"] { background: var(--blush); color: var(--accent-text); }
+.wall-utilities .icon-button:focus-visible { outline-offset: -2px; }
+
+@media (max-width: 360px) {
+  .wall-heading .wordmark { font-size: clamp(20px, 7.8vw, 30px); }
+}
 .fine-print { font-size: 12px; line-height: 1.65; color: var(--muted); }
 .error-message { padding: 12px 14px; border: 1px solid #e8b8c5; background: #fff0f3; border-radius: 14px; color: #803347; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
 .global-error { margin: 14px clamp(14px, 4vw, 56px) 0; }

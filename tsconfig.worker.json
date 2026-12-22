@@ -14,5 +14,6 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["worker", "shared", "tests", "vitest.config.ts"]
+  "include": ["worker", "shared", "tests", "vitest.config.ts"],
+  "exclude": ["tests/browser"]
 }

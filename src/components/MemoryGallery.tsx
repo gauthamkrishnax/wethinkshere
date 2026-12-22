@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { wallItemKey, type WallItem } from '../../shared/media'
-import { galleryRows, galleryTileWindow, type GallerySize, type GalleryTile } from '../gallery-layout'
+import { galleryStacks, galleryTileWindow, type GallerySize, type GalleryTile } from '../gallery-layout'
 import { driftSecondsPerScreen, driftStep, type DriftState } from '../gallery-motion'
 import { prefersReducedMotion } from '../viewer-zoom'
 
@@ -42,11 +42,9 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
   const [size, setSize] = useState<GallerySize | null>(null)
   const [scrollLeft, setScrollLeft] = useState(0)
   const [focusedTile, setFocusedTile] = useState<string | null>(null)
-  const rows = useMemo(() => size ? galleryRows(batches.flat(), size) : [], [batches, size])
-  const contentWidth = Math.max(0, ...rows.map(row => {
-    const last = row.at(-1)
-    return last ? last.left + last.width : 0
-  }))
+  const stacks = useMemo(() => size ? galleryStacks(batches, size) : [], [batches, size])
+  const lastStack = stacks.at(-1)
+  const contentWidth = lastStack ? lastStack.left + lastStack.width : 0
   const trackWidth = contentWidth ? contentWidth + 2 * trackEndPadding : 0
   const overflowing = Boolean(size && trackWidth > size.width)
 
@@ -265,10 +263,10 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
     </article>
   }
 
-  const tiles = size && rows.flatMap(row => {
-    const focused = focusedTile === null ? -1 : row.findIndex(entry => wallItemKey(entry.item) === focusedTile)
-    return galleryTileWindow(row, size.width, scrollLeft - trackEndPadding, focused).map(index => row[index])
-  }).sort((a, b) => a.order - b.order).map(tile)
+  const focusedStack = focusedTile === null ? -1
+    : stacks.findIndex(stack => stack.tiles.some(entry => wallItemKey(entry.item) === focusedTile))
+  const tiles = size && galleryTileWindow(stacks, size.width, scrollLeft - trackEndPadding, focusedStack)
+    .flatMap(index => stacks[index].tiles.map(tile))
 
   return <div className="gallery-viewport" ref={viewport} role="region" aria-label="Memories"
     aria-description={overflowing ? 'Use the left and right arrow keys to browse.' : undefined}

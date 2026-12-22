@@ -32,10 +32,9 @@ Exclude:
 - The note editor contains one required text field, a 280-character counter,
   “Save to our wall”, and a way to return to the photo/video picker.
 - Saving a note closes the add panel, announces success, and refreshes the wall.
-- A note is a tile in the same horizontally drifting gallery. Its width can
-  adapt to keep the two continuous rows closer in length without changing
-  photo aspect ratios or adding gaps between tiles. It uses the existing
-  8 px frame gap and 12 px strip-end padding.
+- A note is a tile in the same horizontally drifting gallery. Its shape
+  adapts to the other cards in its stack without changing photo aspect
+  ratios or the existing 8 px frame gap and 12 px strip-end padding.
 - The card uses the gallery photo tint's deep cherry shadow for its background
   and warm pink highlight for its excerpt text. Activating it opens an accessible
   dialog with the full text and Edit, Delete, and Close actions.

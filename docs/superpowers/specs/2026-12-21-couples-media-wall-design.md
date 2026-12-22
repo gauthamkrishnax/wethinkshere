@@ -249,10 +249,12 @@ in the UI. Do not turn failed operations into success-shaped responses.
   first.
 - Horizontal infinite scrolling until the cursor is exhausted, with
   virtualized tiles, lazy thumbnails, and retry in place on failure. The film
-  roll uses two continuous rows with uniform gaps and no interior holes.
-  Photos and videos fit within half the gallery height without cropping.
-  A lone item leaves the second row empty. The strip has a small inset at
-  its two ends, with no fixed side gutters while it scrolls.
+  roll mixes stacks of two and three cards with uniform gaps. Photos and
+  videos keep their aspect ratios without cropping, and every card fits
+  within half the gallery height. Sparse or unusually shaped stacks can
+  leave space below their last card. New pages append without moving
+  existing cards. The strip has a small inset at its two ends, with no
+  fixed side gutters while it scrolls.
 - A slow automatic drift that bounces between the ends, waits at the end while
   more memories load, pauses on touch, scroll, or keyboard focus, and resumes
   after three idle seconds. It stays paused while the viewer or upload panel is
@@ -261,6 +263,9 @@ in the UI. Do not turn failed operations into success-shaped responses.
   frequent true-colour spotlight on a random visible tile, and a zoom from the
   tile into the viewer and back. Reduced-motion preferences disable
   all movement.
+- Optional interaction sounds are off by default and remembered in the browser.
+  Add, open, and successful saves have short cues generated locally. Scrolling,
+  animations, and video controls do not trigger sounds.
 - Full-screen photos and tap-to-play videos.
 - No autoplaying full videos throughout the wall.
 - The upload form and viewer omit caption controls, and the viewer omits upload

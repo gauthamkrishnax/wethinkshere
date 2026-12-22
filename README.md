@@ -180,10 +180,11 @@ sweep. R2/D1 are not one atomic transaction.
 The wall loads more memories as you scroll sideways and stops at the end
 without repeating them. It uses cursor pagination, virtualized gallery tiles,
 lazy previews, no video-grid autoplay, and authenticated single-range video
-delivery. The film roll uses two continuous rows with an 8 px gap between tiles
-and 12 px of padding at each end of the strip. Photos and videos keep their
-aspect ratios without exceeding half the gallery height. A lone memory leaves
-the second row empty, and a shorter row leaves space only at the end.
+delivery. The film roll mixes stacks of two and three cards, sized from the
+media's aspect ratios without cropping. Gaps stay at 8 px and the strip has
+12 px of padding at each end. No card exceeds half the gallery height;
+sparse or unusually shaped stacks can leave space below their last card.
+Loading more memories appends new stacks without moving existing cards.
 To keep later memories discoverable, the wall drifts slowly sideways
 and bounces between its ends; touching, scrolling, or keyboard focus pauses it,
 and it resumes after three seconds idle. Tiles reveal one after another,
@@ -191,6 +192,11 @@ random on-screen tiles briefly show their true colours every second or two, and
 opening a memory zooms it from its tile into the viewer. The drift, reveal, spotlight, and open animation are off when the device asks
 for reduced motion. Unsupported/multiple/unsatisfiable
 ranges return 416; valid ranges return 206. `HEAD` returns full object metadata.
+
+Interaction sounds are off by default. Use the speaker button in the header for a
+soft pluck when adding, a pop when opening a card, and a chime after a memory or
+note is saved. The choice is stored in this browser. The browser generates the
+sounds locally; scrolling, animations, and video controls do not trigger them.
 
 ## Production setup: operator action required
 
