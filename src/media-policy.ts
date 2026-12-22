@@ -2,7 +2,6 @@ import { isPhotoMime, VIDEO_LIMIT } from '../shared/media'
 
 export const VIDEO_MAX_EDGE = 1280
 export const VIDEO_BITRATE = 2_500_000
-export const VIDEO_LEAD_IN_MS = 500
 export const AUDIO_BITRATE = 128_000
 
 const videoMimePreference = [

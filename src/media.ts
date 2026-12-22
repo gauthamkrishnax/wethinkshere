@@ -1,7 +1,7 @@
 import { isPhotoMime, isVideoMime, PHOTO_LIMIT, VIDEO_LIMIT, PREVIEW_LIMIT, type MediaKind, type MediaMime } from '../shared/media'
 import {
   AUDIO_BITRATE, fitWithin, selectPhotoVersion, selectVideoMime, shouldCompressVideo,
-  VIDEO_BITRATE, VIDEO_LEAD_IN_MS, verifyVideoEncoding, videoEncodingSize,
+  VIDEO_BITRATE, verifyVideoEncoding, videoEncodingSize,
 } from './media-policy'
 
 export interface VideoCompressionProgress {
@@ -203,6 +203,7 @@ async function compressVideo(
     if (!await resumeAudio(audioContext)) {
       throw new Error('We couldn’t keep this video’s sound safe while making it smaller. You can still add the original.')
     }
+    signal.throwIfAborted()
     stream = canvas.captureStream(30)
     mix.stream.getAudioTracks().forEach(track => stream?.addTrack(track))
     const recorder = new MediaRecorder(stream, {
@@ -213,10 +214,9 @@ async function compressVideo(
     let recordingStarted = 0
     let leadIn = 0
     const blob = await new Promise<Blob>((resolve, reject) => {
-      let preRoll: ReturnType<typeof setTimeout> | undefined
       const finish = (error?: Error) => {
         clearTimeout(timer)
-        clearTimeout(preRoll)
+        recorder.onstart = null
         video.removeEventListener('playing', playing)
         video.removeEventListener('ended', ended)
         video.removeEventListener('error', failed)
@@ -230,7 +230,7 @@ async function compressVideo(
       const aborted = () => finish(new DOMException('Getting your memory ready was cancelled.', 'AbortError'))
       const timer = setTimeout(
         () => finish(new Error('Your video is taking too long to get ready. Try a shorter clip.')),
-        (video.duration + 30) * 1000 + VIDEO_LEAD_IN_MS,
+        (video.duration + 30) * 1000,
       )
       recorder.ondataavailable = event => {
         size += event.data.size
@@ -239,10 +239,8 @@ async function compressVideo(
       }
       recorder.onerror = failed
       recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType.split(';')[0] }))
-      // Phone encoders can take a moment to start. Record the paused first frame before playback so
-      // that start-up delay becomes a brief hold instead of cutting off the beginning of the clip.
-      // (Chrome delays the recorder's start event until audio flows, so it cannot gate playback.)
-      const startPlayback = () => {
+      // The silent audio track lets the recorder start while the source is still paused.
+      recorder.onstart = () => {
         video.play().catch(error => finish(new Error('Your video wouldn’t play while getting ready. You can still add the original.', { cause: error })))
       }
       const playing = () => { leadIn = (performance.now() - recordingStarted) / 1000 }
@@ -258,13 +256,14 @@ async function compressVideo(
           frame = requestAnimationFrame(draw)
         } catch (error) {
           finish(new Error('Your video hit a little snag while getting ready.', { cause: error }))
+          return false
         }
+        return true
       }
       try {
-        draw()
+        if (!draw()) return
         recordingStarted = performance.now()
         recorder.start()
-        preRoll = setTimeout(startPlayback, VIDEO_LEAD_IN_MS)
       } catch (error) {
         finish(new Error('Your video wouldn’t start getting ready. You can still add the original.', { cause: error }))
       }
