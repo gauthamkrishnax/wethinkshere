@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { MediaItem } from '../../shared/media'
-import { galleryPages, galleryPageWindow, type GallerySize } from '../gallery-layout'
+import { galleryPages, galleryPageWindow, type GalleryPage, type GallerySize } from '../gallery-layout'
 import { driftSecondsPerScreen, driftStep, type DriftState } from '../gallery-motion'
 import { prefersReducedMotion } from '../viewer-zoom'
 
@@ -44,7 +44,7 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
   const pages = useMemo(() => {
     if (!size) return []
     // Lay out batches separately so appending a batch never repacks earlier pages.
-    const result: NonNullable<ReturnType<typeof galleryPages>> = []
+    const result: GalleryPage[] = []
     for (const batch of batches) {
       const batchPages = galleryPages(batch, size)
       if (!batchPages) return undefined
@@ -52,8 +52,17 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
     }
     return result
   }, [batches, size])
-  const stride = size ? size.width + size.gap : 0
-  const trackWidth = pages?.length && size ? pages.length * stride - size.gap : 0
+  // Pages fill the height, so their widths vary; place each one after the last.
+  const spans = useMemo(() => {
+    let left = 0
+    return (pages ?? []).map(page => {
+      const span = { left, width: page.width }
+      left += page.width + (size?.gap ?? 0)
+      return span
+    })
+  }, [pages, size])
+  const lastSpan = spans.at(-1)
+  const trackWidth = lastSpan ? lastSpan.left + lastSpan.width : 0
   const overflowing = Boolean(size && trackWidth > size.width)
 
   useEffect(() => {
@@ -244,13 +253,13 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
     </article>
   }
 
-  const tiles = pages && size && galleryPageWindow(pages.length, size, scrollLeft, focusedPage).map(index => {
+  const tiles = pages && size && galleryPageWindow(spans, size.width, scrollLeft, focusedPage).map(index => {
     const page = pages[index]
-    return <div className="gallery-page" key={page[0].items[0].id}
-      style={{ left: index * stride }}
+    return <div className="gallery-page" key={page.rows[0].items[0].id}
+      style={{ left: spans[index].left, width: page.width }}
       onFocus={() => setFocusedPage(index)}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedPage(null) }}>
-        {page.map(row => <div className="gallery-row" key={row.items[0].id} style={{
+        {page.rows.map(row => <div className="gallery-row" key={row.items[0].id} style={{
           width: row.width,
           height: row.height,
           gridTemplateColumns: row.columns,

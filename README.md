@@ -162,7 +162,8 @@ sweep. R2/D1 are not one atomic transaction.
 The wall loads more memories as you scroll sideways and stops at the end
 without repeating them. It uses cursor pagination, virtualized gallery pages,
 lazy previews, no video-grid autoplay, and authenticated single-range video
-delivery. To keep later memories discoverable, the wall drifts slowly sideways
+delivery. Each gallery page stretches its rows to fill the wall's height without
+cropping, so page widths vary. To keep later memories discoverable, the wall drifts slowly sideways
 and bounces between its ends; touching, scrolling, or keyboard focus pauses it,
 and it resumes after three seconds idle. Tiles reveal one after another,
 random on-screen tiles briefly show their true colours every second or two, and

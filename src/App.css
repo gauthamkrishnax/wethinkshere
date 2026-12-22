@@ -29,8 +29,8 @@
 .empty-wall:hover { border-color: var(--accent-text); background: #fff9fb; }
 .gallery-viewport { --gallery-gap: 8px; position: relative; display: flex; flex: 1; min-height: min(220px, 42dvh); margin-inline: calc(-1 * var(--wall-gutter)); gap: var(--gallery-gap); overflow-x: auto; overflow-y: hidden; container-type: size; }
 .gallery-filter { position: absolute; }
-.gallery-pages { position: relative; flex: none; }
-.gallery-page { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; width: 100cqw; gap: var(--gallery-gap); }
+.gallery-pages { position: relative; flex: none; margin-inline: auto; }
+.gallery-page { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; gap: var(--gallery-gap); }
 .gallery-row { display: grid; flex: none; gap: var(--gallery-gap); }
 .memory-card { position: relative; min-width: 0; min-height: 0; }
 .memory-pending { opacity: 0; }
