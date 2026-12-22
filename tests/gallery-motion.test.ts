@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { driftStep, tileTilt } from '../src/gallery-motion'
+import { driftStep } from '../src/gallery-motion'
 
 describe('driftStep', () => {
   const track = { maxScroll: 1000, speed: 20, moreComing: false }
@@ -29,16 +29,5 @@ describe('driftStep', () => {
   it('resyncs from a position outside the track and stays still when nothing overflows', () => {
     expect(driftStep({ position: 1500, direction: 1 }, { ...track, elapsed: 0 })).toEqual({ position: 1000, direction: -1 })
     expect(driftStep({ position: 40, direction: -1 }, { ...track, maxScroll: 0, elapsed: .1 })).toEqual({ position: 0, direction: 1 })
-  })
-})
-
-describe('tileTilt', () => {
-  it('gives each memory a stable small angle', () => {
-    const ids = Array.from({ length: 200 }, (_, index) => `memory-${index}`)
-    const angles = ids.map(tileTilt)
-    expect(ids.map(tileTilt)).toEqual(angles)
-    expect(angles.every(angle => Math.abs(angle) >= 1 && Math.abs(angle) <= 2.5)).toBe(true)
-    expect(angles.some(angle => angle > 2)).toBe(true)
-    expect(angles.some(angle => angle < -2)).toBe(true)
   })
 })

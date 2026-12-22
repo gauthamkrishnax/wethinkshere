@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { MediaItem } from '../../shared/media'
 import { galleryPages, galleryPageWindow, type GallerySize } from '../gallery-layout'
-import { driftSecondsPerScreen, driftStep, tileTilt, type DriftState } from '../gallery-motion'
+import { driftSecondsPerScreen, driftStep, type DriftState } from '../gallery-motion'
 import { prefersReducedMotion } from '../viewer-zoom'
 
 const resumeAfterMs = 3000
@@ -215,20 +215,13 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
     if (pages && size && trackWidth - scrollLeft - size.width <= size.width / 2) onNearEnd?.()
   }, [pages, size, trackWidth, scrollLeft, onNearEnd])
 
-  function release(event: { currentTarget: HTMLElement }) {
-    delete event.currentTarget.dataset.pressed
-  }
-
   function tile(item: MediaItem) {
     const reveal = reveals.get(item.id)
     const motion = reducedMotion || reveal === 'done' ? '' : reveal === undefined ? ' memory-pending' : ' memory-entering'
     return <article className={`memory-card${motion}`} key={item.id} ref={trackCard} data-memory-id={item.id}
       style={{
-        '--tilt': `${tileTilt(item.id).toFixed(2)}deg`,
         '--reveal-delay': typeof reveal === 'number' ? `${reveal}ms` : undefined,
       } as CSSProperties}
-      onPointerDown={event => { event.currentTarget.dataset.pressed = '' }}
-      onPointerUp={release} onPointerCancel={release} onPointerLeave={release}
       onAnimationEnd={event => {
         if (event.target === event.currentTarget && event.animationName === 'memory-enter') {
           setReveals(previous => new Map(previous).set(item.id, 'done'))

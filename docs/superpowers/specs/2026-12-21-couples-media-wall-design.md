@@ -243,7 +243,7 @@ in the UI. Do not turn failed operations into success-shaped responses.
   more memories load, pauses on touch, scroll, or keyboard focus, and resumes
   after three idle seconds. It stays paused while the viewer or upload panel is
   open.
-- Light motion: a stable slight tilt per tile, staggered first reveal, a
+- Light motion: staggered first reveal, a
   frequent true-colour spotlight on a random visible tile, and a zoom from the
   tile into the viewer and back. Reduced-motion preferences disable
   all movement.

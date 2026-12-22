@@ -32,11 +32,7 @@
 .gallery-pages { position: relative; flex: none; }
 .gallery-page { position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; width: 100cqw; gap: var(--gallery-gap); }
 .gallery-row { display: grid; flex: none; gap: var(--gallery-gap); }
-.memory-card { position: relative; min-width: 0; min-height: 0; rotate: var(--tilt, 0deg); transition: rotate .3s ease, translate .3s ease, scale .3s ease; }
-.memory-card[data-pressed] { z-index: 1; rotate: 0deg; translate: 0 -3px; scale: 1.03; }
-@media (hover: hover) {
-  .memory-card:hover { z-index: 1; rotate: 0deg; translate: 0 -3px; scale: 1.03; }
-}
+.memory-card { position: relative; min-width: 0; min-height: 0; }
 .memory-pending { opacity: 0; }
 .memory-entering { animation: memory-enter 520ms cubic-bezier(.2, .8, .25, 1) var(--reveal-delay, 0ms) backwards; }
 @keyframes memory-enter {
@@ -92,8 +88,4 @@
 @media (max-width: 600px) {
   .prepared-memory { grid-template-columns: 1fr; gap: 14px; }
   .prepared-preview img, .prepared-preview video { max-height: 280px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .memory-card { transition: none; }
 }

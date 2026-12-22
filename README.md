@@ -164,11 +164,9 @@ without repeating them. It uses cursor pagination, virtualized gallery pages,
 lazy previews, no video-grid autoplay, and authenticated single-range video
 delivery. To keep later memories discoverable, the wall drifts slowly sideways
 and bounces between its ends; touching, scrolling, or keyboard focus pauses it,
-and it resumes after three seconds idle. Tiles have a fixed slight tilt that
-straightens when pressed, reveal one after another, and random on-screen tiles
-briefly show their true colours every second or two. Opening a memory zooms it
-from its tile into the viewer.
-The drift, reveal, spotlight, and open animation are off when the device asks
+and it resumes after three seconds idle. Tiles reveal one after another,
+random on-screen tiles briefly show their true colours every second or two, and
+opening a memory zooms it from its tile into the viewer. The drift, reveal, spotlight, and open animation are off when the device asks
 for reduced motion. Unsupported/multiple/unsatisfiable
 ranges return 416; valid ranges return 206. `HEAD` returns full object metadata.
 
