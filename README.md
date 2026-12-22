@@ -125,6 +125,8 @@ Compatible browsers make a smaller copy when a clip exceeds 720p, is above about
 WebM otherwise. While it is being prepared, a muted live preview and elapsed-time
 progress are shown; the original audio is retained. Keep the page open, since
 preparation plays the clip at its normal speed and is limited to two minutes.
+The copy opens with a half-second hold on the first frame, which gives phone
+encoders time to start without cutting off the beginning of the clip.
 Clips already within the size, resolution, and bitrate targets are left alone.
 If optimization is unavailable, fails, or does not make the file smaller, a
 supported original up to 80 MB can still be selected explicitly; original
