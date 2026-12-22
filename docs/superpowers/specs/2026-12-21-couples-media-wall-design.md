@@ -120,6 +120,9 @@ fallbacks can retain metadata such as location, so explain that distinction.
   128 kbps audio, and prefer MP4 (H.264/AAC) with WebM as the fallback.
 - Preserve aspect ratio, orientation, and audio; verify output playback and
   seeking before upload.
+- Use Mediabunny with the browser's available codecs to convert using source
+  timestamps, rather than recording the clip during playback. Do not copy
+  descriptive file metadata into the converted copy.
 - Show a muted live canvas preview and elapsed-time progress during compression,
   allow cancellation, and explain that the page must remain open. Compression is
   limited to two-minute clips.

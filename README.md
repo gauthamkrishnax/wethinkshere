@@ -122,11 +122,12 @@ The app generates a poster and lets you preview the video before upload.
 Compatible browsers make a smaller copy when a clip exceeds 720p, is above about
 2.7 Mbps including audio, or is over the 80 MB upload limit. The copy is at most
 720p, targets 2.5 Mbps video plus 128 kbps audio, and uses MP4 when supported or
-WebM otherwise. While it is being prepared, a muted live preview and elapsed-time
-progress are shown; the original audio is retained. Keep the page open, since
-preparation plays the clip at its normal speed and is limited to two minutes.
-Playback waits for the browser to start recording so slow encoders do not
-cut off the beginning. The copy may hold the first frame briefly.
+WebM otherwise. Mediabunny converts the file on your device using the browser's
+available codecs. The live preview is muted, but the copy keeps the original
+sound. Keep the page open while it gets ready; conversion is limited to
+two-minute clips and does not have to take the full length of the clip.
+See the [third-party notice](public/third-party-notices.txt) for the video
+library's license and source.
 Clips already within the size, resolution, and bitrate targets are left alone.
 If optimization is unavailable, fails, or does not make the file smaller, a
 supported original up to 80 MB can still be selected explicitly; original

@@ -1,6 +1,6 @@
 import { isPhotoMime, isVideoMime, PHOTO_LIMIT, VIDEO_LIMIT, PREVIEW_LIMIT, type MediaKind, type MediaMime } from '../shared/media'
 import {
-  AUDIO_BITRATE, fitWithin, selectPhotoVersion, selectVideoMime, shouldCompressVideo,
+  AUDIO_BITRATE, fitWithin, selectPhotoVersion, shouldCompressVideo,
   VIDEO_BITRATE, verifyVideoEncoding, videoEncodingSize,
 } from './media-policy'
 
@@ -114,172 +114,125 @@ function videoEvent(video: HTMLVideoElement, name: string, signal: AbortSignal, 
   })
 }
 
-function hasCapture(video: HTMLVideoElement): video is HTMLVideoElement & { captureStream(): MediaStream } {
-  return 'captureStream' in video && typeof video.captureStream === 'function'
-}
-
-async function verifyEncodedVideo(
-  blob: Blob, expected: { width: number; height: number; duration: number; leadIn: number }, signal: AbortSignal,
-): Promise<void> {
+async function inspectEncodedVideo(blob: Blob, duration: number, signal: AbortSignal) {
   const url = URL.createObjectURL(blob)
   const probe = document.createElement('video')
   probe.muted = true
   probe.preload = 'auto'
-  let captured: MediaStream | undefined
   try {
-    try {
-      const loaded = videoEvent(probe, 'loadeddata', signal)
-      probe.src = url
-      probe.load()
-      await loaded
+    const loaded = videoEvent(probe, 'loadeddata', signal)
+    probe.src = url
+    probe.load()
+    await loaded
+    if (Number.isFinite(probe.duration) && probe.duration > 0) {
       const seek = videoEvent(probe, 'seeked', signal)
-      probe.currentTime = expected.duration / 2
+      probe.currentTime = Math.min(duration, probe.duration) / 2
       await seek
-      captured = hasCapture(probe) ? probe.captureStream() : undefined
-    } catch (error) {
-      signal.throwIfAborted()
-      throw new Error('We couldn’t check that your little video still plays and sounds right.', { cause: error })
     }
-    verifyVideoEncoding({
-      width: probe.videoWidth, height: probe.videoHeight, duration: probe.duration,
-      audioTracks: captured?.getAudioTracks().length ?? 0,
-    }, expected)
+    return { width: probe.videoWidth, height: probe.videoHeight, duration: probe.duration }
+  } catch (error) {
+    signal.throwIfAborted()
+    throw new Error('We couldn’t check that your little video still plays right.', { cause: error })
   } finally {
-    captured?.getTracks().forEach(track => track.stop())
     probe.removeAttribute('src')
     probe.load()
     URL.revokeObjectURL(url)
   }
 }
 
-async function resumeAudio(context: AudioContext): Promise<boolean> {
-  if (context.state === 'running') return true
-  // resume() stays pending without user activation, so do not wait on it indefinitely.
-  await Promise.race([context.resume().catch(() => undefined), new Promise(resolve => setTimeout(resolve, 2000))])
-  return (context.state as AudioContextState) === 'running'
-}
-
 async function compressVideo(
+  file: File,
   video: HTMLVideoElement,
   signal: AbortSignal,
   onProgress?: (progress: VideoCompressionProgress) => void,
 ): Promise<{ blob: Blob; width: number; height: number }> {
   signal.throwIfAborted()
-  const mime = typeof MediaRecorder === 'undefined'
-    ? null
-    : selectVideoMime(type => MediaRecorder.isTypeSupported(type))
-  if (!hasCapture(video) || !mime) {
-    throw new Error('This browser can’t make a smaller video just yet. You can still add the original.')
-  }
-  if (video.duration > 120) throw new Error('This video is a bit long to get ready here. Try a clip under two minutes.')
-  if (video.currentTime !== 0) {
-    const seek = videoEvent(video, 'seeked', signal)
-    video.currentTime = 0
-    await seek
-  }
-  const { canvas, context } = canvasFor(videoEncodingSize(video.videoWidth, video.videoHeight))
-  if (typeof canvas.captureStream !== 'function') {
-    throw new Error('This browser can’t make a smaller video just yet. You can still add the original.')
-  }
-  const source = video.captureStream()
-  const audio = source.getAudioTracks()
-  if (!audio.length) {
-    source.getTracks().forEach(track => track.stop())
-    throw new Error('We couldn’t keep this video’s sound safe while making it smaller. You can still add the original.')
-  }
-  let audioContext: AudioContext | undefined
-  let stream: MediaStream | undefined
-  let frame = 0
+  const duration = video.duration
+  if (duration > 120) throw new Error('This video is a bit long to get ready here. Try a clip under two minutes.')
+  const { BlobSource, BufferTarget, Conversion, Input, MP4, Mp4OutputFormat, Output, Quality, WEBM, WebMOutputFormat } =
+    await import('mediabunny')
+  signal.throwIfAborted()
+  const formats = [MP4, WEBM]
+  const input = new Input({ source: new BlobSource(file), formats })
   try {
-    // A paused video produces no audio samples, so mix it into a continuous (silent until playback)
-    // track. That keeps audio aligned with the recorded first-frame lead-in.
-    audioContext = new AudioContext()
-    const mix = audioContext.createMediaStreamDestination()
-    audioContext.createMediaStreamSource(new MediaStream(audio)).connect(mix)
-    const silence = audioContext.createConstantSource()
-    silence.offset.value = 0
-    silence.connect(mix)
-    silence.start()
-    if (!await resumeAudio(audioContext)) {
-      throw new Error('We couldn’t keep this video’s sound safe while making it smaller. You can still add the original.')
-    }
+    const [mainVideo, audioTracks] = await Promise.all([input.getPrimaryVideoTrack(), input.getAudioTracks()])
     signal.throwIfAborted()
-    stream = canvas.captureStream(30)
-    mix.stream.getAudioTracks().forEach(track => stream?.addTrack(track))
-    const recorder = new MediaRecorder(stream, {
-      mimeType: mime, videoBitsPerSecond: VIDEO_BITRATE, audioBitsPerSecond: AUDIO_BITRATE,
-    })
-    const chunks: Blob[] = []
-    let size = 0
-    let recordingStarted = 0
-    let leadIn = 0
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      const finish = (error?: Error) => {
-        clearTimeout(timer)
-        recorder.onstart = null
-        video.removeEventListener('playing', playing)
-        video.removeEventListener('ended', ended)
-        video.removeEventListener('error', failed)
-        signal.removeEventListener('abort', aborted)
-        video.pause()
-        if (error) reject(error)
-        if (recorder.state !== 'inactive') recorder.stop()
+    if (!mainVideo) throw new Error('We couldn’t find the picture in this video. Try another clip.')
+    const size = videoEncodingSize(video.videoWidth, video.videoHeight)
+    const preview = onProgress ? canvasFor(size) : undefined
+    let lastPreview = -Infinity
+    const profiles = [
+      { format: new Mp4OutputFormat({ fastStart: false }), mime: 'video/mp4', video: 'avc', audio: 'aac' },
+      { format: new WebMOutputFormat(), mime: 'video/webm', video: 'vp8', audio: 'opus' },
+    ] as const
+    let failure: Error | undefined
+    for (const profile of profiles) {
+      const target = new BufferTarget()
+      const output = new Output({ format: profile.format, target })
+      const conversion = await Conversion.init({
+        input, output, tags: {},
+        video: track => track === mainVideo ? {
+          ...size, fit: 'contain', allowTransformationMetadata: false, codec: profile.video,
+          quality: new Quality({ bitrate: VIDEO_BITRATE }),
+          process: preview ? sample => {
+            const now = performance.now()
+            if (now - lastPreview >= 125) {
+              lastPreview = now
+              sample.draw(preview.context, 0, 0, size.width, size.height)
+              onProgress?.({ canvas: preview.canvas, currentTime: Math.min(duration, Math.max(0, sample.timestamp)), duration })
+            }
+            return sample
+          } : undefined,
+        } : { discard: true },
+        audio: { codec: profile.audio, quality: new Quality({ bitrate: AUDIO_BITRATE }) },
+      })
+      if (!conversion.isValid || !conversion.utilizedTracks.includes(mainVideo) ||
+          audioTracks.some(track => !conversion.utilizedTracks.includes(track))) {
+        await conversion.cancel()
+        continue
       }
-      const ended = () => finish()
-      const failed = () => finish(new Error('Your video hit a little snag while getting ready.'))
-      const aborted = () => finish(new DOMException('Getting your memory ready was cancelled.', 'AbortError'))
-      const timer = setTimeout(
-        () => finish(new Error('Your video is taking too long to get ready. Try a shorter clip.')),
-        (video.duration + 30) * 1000,
-      )
-      recorder.ondataavailable = event => {
-        size += event.data.size
-        if (size > VIDEO_LIMIT) { finish(new Error('Even the smaller video is too big to add. Try a shorter clip.')); return }
-        if (event.data.size) chunks.push(event.data)
-      }
-      recorder.onerror = failed
-      recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType.split(';')[0] }))
-      // The silent audio track lets the recorder start while the source is still paused.
-      recorder.onstart = () => {
-        video.play().catch(error => finish(new Error('Your video wouldn’t play while getting ready. You can still add the original.', { cause: error })))
-      }
-      const playing = () => { leadIn = (performance.now() - recordingStarted) / 1000 }
-      const progress = () => onProgress?.({ canvas, currentTime: video.currentTime, duration: video.duration })
-      video.addEventListener('playing', playing, { once: true })
-      video.addEventListener('ended', ended, { once: true })
-      video.addEventListener('error', failed, { once: true })
-      signal.addEventListener('abort', aborted, { once: true })
-      const draw = () => {
-        try {
-          context.drawImage(video, 0, 0, canvas.width, canvas.height)
-          progress()
-          frame = requestAnimationFrame(draw)
-        } catch (error) {
-          finish(new Error('Your video hit a little snag while getting ready.', { cause: error }))
-          return false
-        }
-        return true
-      }
+      const timeout = AbortSignal.timeout((duration + 30) * 1000)
+      const tooLarge = new AbortController()
+      const stopWatching = target.on('write', ({ end }) => {
+        if (end > VIDEO_LIMIT) tooLarge.abort()
+      })
       try {
-        if (!draw()) return
-        recordingStarted = performance.now()
-        recorder.start()
+        await conversion.execute({ pauseSignal: AbortSignal.any([signal, tooLarge.signal, timeout]) })
       } catch (error) {
-        finish(new Error('Your video wouldn’t start getting ready. You can still add the original.', { cause: error }))
+        signal.throwIfAborted()
+        if (!tooLarge.signal.aborted && !timeout.aborted) {
+          failure = new Error('Your video hit a little snag while getting ready.', { cause: error })
+          continue
+        }
+      } finally {
+        stopWatching()
+        if (conversion.state !== 'done') await conversion.cancel()
       }
-    })
-    signal.throwIfAborted()
-    if (blob.size === 0) throw new Error('Your video didn’t come through this time. Try again or add the original.')
-    await verifyEncodedVideo(blob, {
-      width: canvas.width, height: canvas.height, duration: video.duration, leadIn,
-    }, signal)
-    return { blob, width: canvas.width, height: canvas.height }
+      signal.throwIfAborted()
+      if (tooLarge.signal.aborted || (target.buffer && target.buffer.byteLength > VIDEO_LIMIT)) {
+        throw new Error('Even the smaller video is too big to add. Try a shorter clip.')
+      }
+      if (timeout.aborted) throw new Error('Your video is taking too long to get ready. Try a shorter clip.')
+      if (!target.buffer?.byteLength) throw new Error('Your video didn’t come through this time.')
+      const blob = new Blob([target.buffer], { type: profile.mime })
+      const encoded = new Input({ source: new BlobSource(blob), formats })
+      try {
+        const [playable, sounds] = await Promise.all([
+          inspectEncodedVideo(blob, duration, signal), encoded.getAudioTracks(),
+        ])
+        verifyVideoEncoding({ ...playable, audioTracks: sounds.length }, { ...size, duration, audioTracks: audioTracks.length })
+      } catch (error) {
+        signal.throwIfAborted()
+        failure = error instanceof Error ? error : new Error('We couldn’t check the smaller video.', { cause: error })
+        continue
+      } finally {
+        encoded.dispose()
+      }
+      return { blob, ...size }
+    }
+    throw failure ?? new Error('This browser can’t make a smaller copy while keeping your video intact.')
   } finally {
-    cancelAnimationFrame(frame)
-    stream?.getTracks().forEach(track => track.stop())
-    source.getTracks().forEach(track => track.stop())
-    void audioContext?.close().catch(() => undefined)
-    video.pause()
+    input.dispose()
   }
 }
 
@@ -308,19 +261,21 @@ async function prepareVideo(
     let reason = ''
     if (shouldCompressVideo(file.size, video.videoWidth, video.videoHeight, video.duration)) {
       try {
-        result = await compressVideo(video, signal, onProgress)
+        result = await compressVideo(file, video, signal, onProgress)
         if (result.blob.size >= file.size) {
           result = undefined
           reason = 'We couldn’t make this video any smaller.'
         }
       } catch (error) {
         signal.throwIfAborted()
-        reason = error instanceof Error ? error.message : 'Something got in the way while we made your video smaller.'
+        reason = error instanceof Error && !(error instanceof TypeError)
+          ? error.message
+          : 'We couldn’t get a smaller copy ready. Try again in a moment.'
       }
     }
     signal.throwIfAborted()
     if (!result && file.size > VIDEO_LIMIT) {
-      throw new Error(`${reason ? `${reason} ` : ''}This video is still too big to add. Try a shorter clip.`)
+      throw new Error(`${reason ? `${reason} ` : ''}The original is over 80 MB. Try a shorter or smaller clip.`)
     }
     const blob = result?.blob ?? file
     if (!isVideoMime(blob.type)) throw new Error('This video came out in a format we can’t use. Try another one.')
