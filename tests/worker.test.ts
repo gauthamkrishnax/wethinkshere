@@ -87,6 +87,9 @@ describe('shared-password access', () => {
     ['/api/media/known-id/file', 'HEAD'],
     ['/api/media/known-id', 'DELETE'],
     ['/api/uploads', 'POST'],
+    ['/api/notes', 'POST'],
+    ['/api/notes/known-id', 'PATCH'],
+    ['/api/notes/known-id', 'DELETE'],
   ])('protects %s %s without a cookie', async (path, method) => {
     const response = await call(path, { method, headers: { Origin: origin } })
     expect(response.status).toBe(401)
@@ -144,6 +147,99 @@ describe('shared-password access', () => {
       })).status)
     }
     expect(statuses).toContain(429)
+  })
+})
+
+describe('private wall notes', () => {
+  async function createNote(text: string) {
+    const response = await authorized('/api/notes', json({ text }))
+    expect(response.status).toBe(201)
+    return await response.json() as { id: string; createdAt: number; kind: string; text: string }
+  }
+
+  beforeEach(async () => {
+    const token = 'd'.repeat(64)
+    const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))).toString('hex')
+    const version = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(env.PASSWORD_VERIFIER))).toString('hex')
+    await env.DB.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)').bind(
+      hash, Date.now(), Date.now() + 60_000, version,
+    ).run()
+    cookie = `__Host-space=${token}`
+  })
+
+  it('trims and stores a note without author identity', async () => {
+    const response = await authorized('/api/notes', json({ text: '  Rainy walks with you.  ' }))
+    expect(response.status).toBe(201)
+    expect(await response.json()).toMatchObject({
+      kind: 'note', text: 'Rainy walks with you.', createdAt: expect.any(Number),
+    })
+    const rows = await env.DB.prepare('SELECT * FROM notes').all<Record<string, unknown>>()
+    expect(rows.results).toHaveLength(1)
+    expect(Object.keys(rows.results[0])).not.toContain('author')
+  })
+
+  it.each([
+    ['', 400],
+    ['   \n ', 400],
+    ['x'.repeat(281), 400],
+  ])('rejects invalid note text (%s)', async (text, status) => {
+    expect((await authorized('/api/notes', json({ text }))).status).toBe(status)
+  })
+
+  it('counts Unicode code points when enforcing the note limit', async () => {
+    const text = '💌'.repeat(280)
+    const response = await authorized('/api/notes', json({ text }))
+    expect(response.status).toBe(201)
+    expect((await response.json() as { text: string }).text).toBe(text)
+  })
+
+  it('edits note text without changing its original position', async () => {
+    const note = await createNote('Before the rain')
+    const edited = await authorized(`/api/notes/${note.id}`, {
+      ...json({ text: 'After the rain' }), method: 'PATCH',
+    })
+
+    expect(edited.status, await edited.clone().text()).toBe(200)
+    expect(await edited.json()).toMatchObject({
+      id: note.id, kind: 'note', text: 'After the rain', createdAt: note.createdAt,
+    })
+  })
+
+  it('deletes a note so it no longer appears in the wall feed', async () => {
+    const note = await createNote('A note to keep')
+
+    expect((await authorized(`/api/notes/${note.id}`, { method: 'DELETE' })).status).toBe(200)
+    const catalogue = await (await authorized('/api/media')).json() as { items: { id: string }[] }
+    expect(catalogue.items.some(item => item.id === note.id)).toBe(false)
+  })
+
+  it('paginates notes and ready media in stable order across timestamp and ID ties', async () => {
+    const shared = await createNote('Same moment')
+    const older = await createNote('Earlier moment')
+    await env.DB.prepare('UPDATE notes SET created_at = 123456 WHERE id = ?').bind(shared.id).run()
+    await env.DB.prepare('UPDATE notes SET created_at = 123455 WHERE id = ?').bind(older.id).run()
+    await env.DB.prepare(
+      `INSERT INTO media (id, request_key, kind, mime, filename, size, width, height, caption, created_at, state, media_key, preview_key)
+       VALUES (?, ?, 'photo', 'image/png', 'shared.png', 1, 1, 1, '', 123456, 'ready', 'media/shared/file', 'media/shared/preview')`,
+    ).bind(shared.id, crypto.randomUUID()).run()
+
+    const items: { kind: string; id: string }[] = []
+    let path: string | null = '/api/media?limit=1'
+    while (path) {
+      const page = await (await authorized(path)).json() as {
+        items: { kind: string; id: string }[]
+        nextCursor: string | null
+      }
+      items.push(...page.items)
+      path = page.nextCursor ? `/api/media?limit=1&cursor=${encodeURIComponent(page.nextCursor)}` : null
+    }
+
+    expect(items.map(({ kind, id }) => ({ kind, id }))).toEqual([
+      { kind: 'note', id: shared.id },
+      { kind: 'photo', id: shared.id },
+      { kind: 'note', id: older.id },
+    ])
+    expect(new Set(items.map(item => `${item.kind}:${item.id}`)).size).toBe(items.length)
   })
 })
 

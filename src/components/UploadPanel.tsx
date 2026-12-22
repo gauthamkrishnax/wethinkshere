@@ -8,7 +8,11 @@ function formatTime(seconds: number) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }
 
-export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClose(): void }) {
+export function UploadPanel({ onComplete, onClose, onWriteNote }: {
+  onComplete(): void
+  onClose(): void
+  onWriteNote(): void
+}) {
   const [prepared, setPrepared] = useState<PreparedMedia>()
   const [previewUrl, setPreviewUrl] = useState('')
   const [compression, setCompression] = useState<Pick<VideoCompressionProgress, 'currentTime' | 'duration'> | null>(null)
@@ -132,18 +136,23 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
     <div className="section-title"><h2>Add a memory</h2>
       <button className="icon-button" onClick={cancel} disabled={busy === 'cancelling'} aria-label="Close and discard this memory">x</button>
     </div>
-    {!prepared && <label className={`file-picker ${busy ? 'is-busy' : ''}`}>
-      <span className="upload-symbol" aria-hidden="true">+</span>
-      <strong>{busy === 'preparing' ? 'Getting your moment ready...' : 'Pick a little moment'}</strong>
-      <span className="fine-print">A photo or a short video</span>
-      <input aria-label="Choose a photo or video" type="file"
-        accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,video/mp4,video/webm"
-        disabled={!!busy} onChange={event => {
-          const file = event.target.files?.[0]
-          event.target.value = ''
-          if (file) void prepare(file)
-        }} />
-    </label>}
+    {!prepared && <>
+      <label className={`file-picker ${busy ? 'is-busy' : ''}`}>
+        <span className="upload-symbol" aria-hidden="true">+</span>
+        <strong>{busy === 'preparing' ? 'Getting your moment ready...' : 'Pick a little moment'}</strong>
+        <span className="fine-print">A photo or a short video</span>
+        <input aria-label="Choose a photo or video" type="file"
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,video/mp4,video/webm"
+          disabled={!!busy} onChange={event => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) void prepare(file)
+          }} />
+      </label>
+      <button className="text-button note-write-link" type="button" onClick={onWriteNote} disabled={!!busy}>
+        Write a little note
+      </button>
+    </>}
     {busy === 'preparing' && compression && <div className="compression-status">
       <div className="prepared-preview compression-preview">
         <canvas ref={liveCanvas} aria-hidden="true" />

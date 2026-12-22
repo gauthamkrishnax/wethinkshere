@@ -1,7 +1,7 @@
 # Shared Wall Notes Design
 
 Date: 2026-12-22
-Status: Approved design; written specification awaiting review.
+Status: Approved.
 
 ## Goal
 

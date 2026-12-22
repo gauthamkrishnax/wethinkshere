@@ -1,11 +1,18 @@
-import { isPhotoMime, isVideoMime, PHOTO_LIMIT, VIDEO_LIMIT, type MediaItem, type UploadStatus } from '../shared/media'
+import { isPhotoMime, isVideoMime, PHOTO_LIMIT, VIDEO_LIMIT, type MediaItem, type UploadStatus, type WallItem } from '../shared/media'
 import type { Env, MediaRow } from './env'
 import { HttpError, json, readJson } from './http'
 import { purgeDeleting } from './cleanup'
 import { serveObject, storeObject, uploadHeaders } from './objects'
+import { noteItem } from './notes'
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+
+interface CatalogueNoteRow {
+  id: string
+  text: string
+  created_at: number
+}
 
 function caption(value: unknown): string {
   if (typeof value !== 'string' || value.length > 500) throw new HttpError(400, 'Captions must be 500 characters or fewer.')
@@ -135,8 +142,9 @@ async function catalogue(request: Request, env: Env): Promise<Response> {
   const params = new URL(request.url).searchParams
   const limit = Number(params.get('limit') ?? 24)
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new HttpError(400, 'Page size must be between 1 and 50.')
-  let time = Number.MAX_SAFE_INTEGER
-  let id = '~'
+  let cursorTime: number | undefined
+  let cursorId = ''
+  let cursorSource = ''
   const cursor = params.get('cursor')
   if (cursor) {
     let decoded: unknown
@@ -144,19 +152,48 @@ async function catalogue(request: Request, env: Env): Promise<Response> {
       if (error instanceof SyntaxError || error instanceof DOMException) throw new HttpError(400, 'The page cursor is invalid.')
       throw error
     }
-    if (!Array.isArray(decoded) || decoded.length !== 2 || !whole(decoded[0]) ||
-        typeof decoded[1] !== 'string' || !uuid.test(decoded[1])) throw new HttpError(400, 'The page cursor is invalid.')
-    ;[time, id] = decoded as [number, string]
+    if (!Array.isArray(decoded) || (decoded.length !== 2 && decoded.length !== 3) ||
+        !whole(decoded[0]) || typeof decoded[1] !== 'string' || !uuid.test(decoded[1]) ||
+        (decoded.length === 3 && decoded[2] !== 'media' && decoded[2] !== 'note')) {
+      throw new HttpError(400, 'The page cursor is invalid.')
+    }
+    cursorTime = decoded[0]
+    cursorId = decoded[1]
+    cursorSource = decoded[2] ?? 'media'
   }
-  const { results } = await env.DB.prepare(
-    `SELECT * FROM media WHERE state = 'ready' AND (created_at < ? OR (created_at = ? AND id < ?))
-     ORDER BY created_at DESC, id DESC LIMIT ?`,
-  ).bind(time, time, id, limit + 1).all<MediaRow>()
-  const page = results.slice(0, limit)
+  const [media, notes] = await Promise.all([
+    env.DB.prepare(cursorTime === undefined
+      ? "SELECT * FROM media WHERE state = 'ready' ORDER BY created_at DESC, id DESC LIMIT ?"
+      : `SELECT * FROM media WHERE state = 'ready' AND
+         (created_at < ? OR (created_at = ? AND (id < ? OR (id = ? AND 'media' < ?))))
+         ORDER BY created_at DESC, id DESC LIMIT ?`)
+      .bind(...(cursorTime === undefined
+        ? [limit + 1]
+        : [cursorTime, cursorTime, cursorId, cursorId, cursorSource, limit + 1]))
+      .all<MediaRow>(),
+    env.DB.prepare(cursorTime === undefined
+      ? 'SELECT id, text, created_at FROM notes ORDER BY created_at DESC, id DESC LIMIT ?'
+      : `SELECT id, text, created_at FROM notes WHERE
+         (created_at < ? OR (created_at = ? AND (id < ? OR (id = ? AND 'note' < ?))))
+         ORDER BY created_at DESC, id DESC LIMIT ?`)
+      .bind(...(cursorTime === undefined
+        ? [limit + 1]
+        : [cursorTime, cursorTime, cursorId, cursorId, cursorSource, limit + 1]))
+      .all<CatalogueNoteRow>(),
+  ])
+  const source = (entry: WallItem) => entry.kind === 'note' ? 'note' : 'media'
+  const compare = (left: WallItem, right: WallItem) =>
+    right.createdAt - left.createdAt ||
+    (left.id < right.id ? 1 : left.id > right.id ? -1 : 0) ||
+    (source(left) < source(right) ? 1 : source(left) > source(right) ? -1 : 0)
+  const combined: WallItem[] = [...media.results.map(item), ...notes.results.map(noteItem)].sort(compare)
+  const page = combined.slice(0, limit)
   const last = page.at(-1)
   return json({
-    items: page.map(item),
-    nextCursor: results.length > limit && last ? btoa(JSON.stringify([last.created_at, last.id])) : null,
+    items: page,
+    nextCursor: combined.length > limit && last
+      ? btoa(JSON.stringify([last.createdAt, last.id, source(last)]))
+      : null,
   })
 }
 

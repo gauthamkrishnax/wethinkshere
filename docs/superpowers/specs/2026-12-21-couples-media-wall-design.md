@@ -248,9 +248,10 @@ in the UI. Do not turn failed operations into success-shaped responses.
   existing display order stable while browsing. The API still paginates newest
   first.
 - Horizontal infinite scrolling until the cursor is exhausted, with
-  virtualized pages, lazy thumbnails, and retry in place on failure. Each page
-  scales its rows uniformly to fill the gallery height without cropping, so
-  page widths vary.
+  virtualized pages, lazy thumbnails, and retry in place on failure. Pages use at
+  least two rows when there are enough items, and scale tiles without cropping
+  to at most half the gallery height, accounting for the row gap. A lone item
+  leaves room for a second row.
 - A slow automatic drift that bounces between the ends, waits at the end while
   more memories load, pauses on touch, scroll, or keyboard focus, and resumes
   after three idle seconds. It stays paused while the viewer or upload panel is

@@ -3,6 +3,7 @@ import { login, logout, requireSession } from './auth'
 import { checkOrigin, HttpError, json, protectResponse } from './http'
 import { mediaRoute } from './media'
 import { cleanup } from './cleanup'
+import { notesRoute } from './notes'
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -23,6 +24,8 @@ export default {
           response = json({ authenticated: true })
         } else if (path === '/api/logout' && request.method === 'POST') {
           response = await logout(request, env)
+        } else if (path === '/api/notes' || path.startsWith('/api/notes/')) {
+          response = await notesRoute(request, env)
         } else {
           response = await mediaRoute(request, env)
         }

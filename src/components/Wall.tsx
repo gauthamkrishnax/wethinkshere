@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Catalogue, MediaItem } from '../../shared/media'
+import { wallItemKey, type Catalogue, type MediaItem, type NoteItem, type WallItem } from '../../shared/media'
 import { api } from '../api'
 import { shuffleMemories } from '../gallery-layout'
 import { zoomClose, zoomOpen } from '../viewer-zoom'
 import { Brand } from './Brand'
 import { MemoryGallery } from './MemoryGallery'
 import { UploadPanel } from './UploadPanel'
+import { NoteComposer } from './NoteComposer'
+import { NoteViewer } from './NoteViewer'
 
 function memoryTile(id: string) {
-  return document.querySelector(`[data-memory-id="${CSS.escape(id)}"] .memory-image`)
+  return document.querySelector(`[data-memory-kind="media"][data-memory-id="${CSS.escape(id)}"] .memory-image`)
 }
 
 function Viewer({ item, onClose, onDeleted }: {
@@ -76,7 +78,7 @@ function Viewer({ item, onClose, onDeleted }: {
 }
 
 export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: boolean }) {
-  const [batches, setBatches] = useState<MediaItem[][]>([])
+  const [batches, setBatches] = useState<WallItem[][]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -84,7 +86,8 @@ export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: b
   const [paginationError, setPaginationError] = useState('')
   const [revision, setRevision] = useState(0)
   const [showUpload, setShowUpload] = useState(false)
-  const [selected, setSelected] = useState<MediaItem | null>(null)
+  const [showNoteComposer, setShowNoteComposer] = useState(false)
+  const [selected, setSelected] = useState<WallItem | null>(null)
   const [notice, setNotice] = useState('')
   const currentRequest = useRef<AbortController | null>(null)
   const pendingBatch = useRef<AbortSignal | null>(null)
@@ -127,10 +130,11 @@ export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: b
       if (page.nextCursor === cursor) throw new Error('The catalogue did not advance. Retry loading memories.')
       const batch = shuffleMemories(page.items)
       setBatches(previous => {
-        const ids = new Set(previous.flatMap(items => items.map(item => item.id)))
+        const ids = new Set(previous.flatMap(items => items.map(wallItemKey)))
         const unique = batch.filter(item => {
-          if (ids.has(item.id)) return false
-          ids.add(item.id)
+          const key = wallItemKey(item)
+          if (ids.has(key)) return false
+          ids.add(key)
           return true
         })
         return unique.length ? [...previous, unique] : previous
@@ -149,28 +153,51 @@ export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: b
       <Brand />
       <div className="wall-controls">
         <button className="text-button" onClick={onLogout} disabled={loggingOut}>{loggingOut ? 'Logging out...' : 'Log out'}</button>
-        <button className="primary-button add-button" onClick={() => setShowUpload(true)} disabled={showUpload} aria-label="Add a memory"><span aria-hidden="true">+</span></button>
+        <button className="primary-button add-button" onClick={() => setShowUpload(true)} disabled={showUpload || showNoteComposer} aria-label="Add a memory"><span aria-hidden="true">+</span></button>
       </div>
     </header>
-    {showUpload && <UploadPanel onClose={() => setShowUpload(false)} onComplete={() => {
+    {showUpload && <UploadPanel onWriteNote={() => {
+      setShowUpload(false)
+      setShowNoteComposer(true)
+    }} onClose={() => setShowUpload(false)} onComplete={() => {
       setShowUpload(false)
       setNotice('A little moment saved.')
+      refresh()
+    }} />}
+    {showNoteComposer && <NoteComposer onBack={() => {
+      setShowNoteComposer(false)
+      setShowUpload(true)
+    }} onSaved={() => {
+      setShowNoteComposer(false)
+      setNotice('A little note saved.')
       refresh()
     }} />}
     {notice && <p role="status" className="success-message">{notice}<button className="text-button" onClick={() => setNotice('')} aria-label="Dismiss notification">x</button></p>}
     {error && <div className="error-message" role="alert">{error} <button className="text-button" onClick={refresh}>Reload wall</button></div>}
     {loading && <div className="wall-state" role="status">Loading...</div>}
-    {!loading && !error && !showUpload && !hasItems && !cursor &&
+    {!loading && !error && !showUpload && !showNoteComposer && !hasItems && !cursor &&
       <button className="empty-wall" onClick={() => setShowUpload(true)}><span aria-hidden="true">+</span> Add the first memory</button>}
     {(hasItems || cursor) && <MemoryGallery batches={batches}
-      moreComing={Boolean(cursor) && !paginationError} paused={showUpload || Boolean(selected)}
-      onNearEnd={cursor && !loadingMore && !paginationError && !showUpload && !selected ? loadMore : undefined} onOpen={setSelected} />}
+      moreComing={Boolean(cursor) && !paginationError} paused={showUpload || showNoteComposer || Boolean(selected)}
+      onNearEnd={cursor && !loadingMore && !paginationError && !showUpload && !showNoteComposer && !selected ? loadMore : undefined} onOpen={setSelected} />}
     {loadingMore && <p className="pagination-status fine-print" role="status">Loading more memories...</p>}
     {paginationError && <div className="pagination-status error-message">
       <span role="alert">{paginationError}</span> <button className="text-button" onClick={loadMore}>Retry</button>
     </div>}
-    {selected && <Viewer key={selected.id} item={selected} onClose={() => setSelected(null)} onDeleted={() => {
-      setBatches(previous => previous.map(batch => batch.filter(item => item.id !== selected.id)))
+    {selected?.kind === 'note' && <NoteViewer key={selected.id} note={selected} onClose={() => setSelected(null)}
+      onUpdated={(updated: NoteItem) => {
+        setBatches(previous => previous.map(batch => batch.map(item =>
+          item.kind === 'note' && item.id === updated.id ? updated : item)))
+        setSelected(updated)
+      }}
+      onDeleted={() => {
+        setBatches(previous => previous.map(batch => batch.filter(item =>
+          item.kind !== 'note' || item.id !== selected.id)))
+        setSelected(null)
+        setNotice('Your note has been taken off the wall.')
+      }} />}
+    {selected && selected.kind !== 'note' && <Viewer key={selected.id} item={selected} onClose={() => setSelected(null)} onDeleted={() => {
+      setBatches(previous => previous.map(batch => batch.filter(item => item.kind === 'note' || item.id !== selected.id)))
       setSelected(null)
       setNotice('Memory deleted. Your local original is unchanged.')
     }} />}
