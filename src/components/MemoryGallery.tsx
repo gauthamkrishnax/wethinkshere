@@ -9,6 +9,7 @@ const revealStepMs = 60
 const maxRevealDelayMs = 600
 const spotlightGapMs = [250, 1400] as const
 const spotlightForMs = 1300
+const trackEndPadding = 12
 // Drift moves the wall every frame; only re-render when it has moved noticeably.
 const scrollQuantum = 16
 
@@ -54,7 +55,7 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
   }, [batches, size])
   // Pages fill the height, so their widths vary; place each one after the last.
   const spans = useMemo(() => {
-    let left = 0
+    let left = trackEndPadding
     return (pages ?? []).map(page => {
       const span = { left, width: page.width }
       left += page.width + (size?.gap ?? 0)
@@ -62,7 +63,7 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
     })
   }, [pages, size])
   const lastSpan = spans.at(-1)
-  const trackWidth = lastSpan ? lastSpan.left + lastSpan.width : 0
+  const trackWidth = lastSpan ? lastSpan.left + lastSpan.width + trackEndPadding : 0
   const overflowing = Boolean(size && trackWidth > size.width)
 
   useEffect(() => {

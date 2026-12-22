@@ -73,6 +73,7 @@
 .note-full-text { min-height: 100px; padding: 18px; border-radius: 16px; background: var(--blush); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
 .note-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; }
 .note-dialog .viewer-delete { color: var(--accent-text); }
+.compression-status { margin-top: 16px; }
 .compression-preview canvas { display: block; width: 100%; max-height: 390px; object-fit: contain; }
 .compression-status .upload-progress { margin: 8px 0 14px; }
 .preparation-detail h3 { font-size: 16px; overflow-wrap: anywhere; margin: 8px 0; font-weight: 500; }
