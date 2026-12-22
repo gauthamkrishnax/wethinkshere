@@ -20,16 +20,30 @@ describe('photo preparation policy', () => {
     })
     it('allows short recorder tail padding without accepting a shortened clip', () => {
       expect(() => verifyVideoEncoding({ ...expected, duration: 5.12, audioTracks: 1 }, expected)).not.toThrow()
-      expect(() => verifyVideoEncoding({ ...expected, duration: 4.88, audioTracks: 1 }, expected)).toThrow(/timeline/)
-      expect(() => verifyVideoEncoding({ ...expected, duration: 5.25, audioTracks: 1 }, expected)).toThrow(/timeline/)
+      expect(() => verifyVideoEncoding({ ...expected, duration: 4.88, audioTracks: 1 }, expected)).toThrow(/little video got changed/)
+      expect(() => verifyVideoEncoding({ ...expected, duration: 5.25, audioTracks: 1 }, expected)).toThrow(/little video got changed/)
+    })
+    it('allows a measured recorder lead-in before playback without accepting truncation', () => {
+      const withLeadIn = { ...expected, duration: 10, leadIn: 0.6 }
+      expect(() => verifyVideoEncoding({ ...expected, duration: 10.65, audioTracks: 1 }, withLeadIn)).not.toThrow()
+      expect(() => verifyVideoEncoding({ ...expected, duration: 10.9, audioTracks: 1 }, withLeadIn)).toThrow(/little video got changed/)
+      expect(() => verifyVideoEncoding({ ...expected, duration: 9.75, audioTracks: 1 }, withLeadIn)).toThrow(/little video got changed/)
+    })
+    it('gently explains when the video has changed during preparation', () => {
+      expect(() => verifyVideoEncoding({ ...expected, duration: 9.84, audioTracks: 1 }, { ...expected, duration: 10 }))
+        .toThrow(/add the original/)
+    })
+    it('gently explains when the video duration cannot be checked', () => {
+      expect(() => verifyVideoEncoding({ ...expected, duration: Infinity, audioTracks: 1 }, expected))
+        .toThrow(/add the original/)
     })
     it.each([
       { width: 640, height: 360, duration: Infinity, audioTracks: 1 },
       { width: 640, height: 360, duration: 2, audioTracks: 1 },
       { width: 360, height: 640, duration: 5, audioTracks: 1 },
       { width: 640, height: 360, duration: 5, audioTracks: 0 },
-    ])('refuses incomplete or lossy timeline/audio metadata: %j', actual => {
-      expect(() => verifyVideoEncoding(actual, expected)).toThrow(/audio|timeline|dimensions/)
+    ])('gives a helpful message when the video is not ready to share: %j', actual => {
+      expect(() => verifyVideoEncoding(actual, expected)).toThrow(/safe|got changed|differently than expected/)
     })
   })
 

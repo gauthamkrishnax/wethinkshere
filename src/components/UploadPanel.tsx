@@ -52,7 +52,7 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
       setPreviewUrl(URL.createObjectURL(result.blob))
       setPrepared(result)
     } catch (failure) {
-      if (!current.signal.aborted) setError(failure instanceof Error ? failure.message : 'Media preparation failed. Please try another file.')
+      if (!current.signal.aborted) setError(failure instanceof Error ? failure.message : 'Oh crumbs, we couldn’t get this memory ready. Try another one?')
     } finally {
       if (!current.signal.aborted) {
         setBusy(null)
@@ -79,8 +79,8 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
       })
       job.current.id = state.id
       setHasUpload(true)
-      if (state.state === 'deleting') throw new Error('This upload is being removed. Discard it and choose the file again.')
-      if (state.uploading) throw new Error('An earlier upload is still processing. Wait and retry, or discard it and start again.')
+      if (state.state === 'deleting') throw new Error('We’re tidying up your last try. Pick your memory again in a moment.')
+      if (state.uploading) throw new Error('Your last try is still on its way. Give it a moment, then try again.')
       const total = prepared.blob.size + prepared.preview.size
       if (state.state !== 'ready') {
         if (!state.mediaUploaded) {
@@ -100,9 +100,9 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
       if (!current.signal.aborted) {
         setError(failure instanceof ApiError && failure.status === 413
           ? prepared.kind === 'video'
-            ? 'This connection rejected the video because it is too large. Try trimming or compressing it, then choose the smaller copy.'
-            : 'This connection rejected the photo because it is too large. Choose a smaller copy.'
-          : failure instanceof Error ? failure.message : 'Upload failed. Your local file is unchanged. Please retry.')
+            ? 'This video is a little too big for this connection. Try a shorter clip?'
+            : 'This photo is a little too big for this connection. Try a smaller copy?'
+          : 'Oh crumbs, your memory got stuck on its way to the wall. Check your connection and try again.')
       }
     } finally {
       if (!current.signal.aborted) setBusy(null)
@@ -118,15 +118,19 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
       if (job.current.id) await api(`/api/uploads/${job.current.id}`, { method: 'DELETE' })
       onClose()
     } catch (failure) {
-      if (failure instanceof ApiError && failure.status === 409) setPublished(true)
-      setError(failure instanceof Error ? failure.message : 'Cancellation cleanup failed. Retry discarding this upload.')
+      if (failure instanceof ApiError && failure.status === 409) {
+        setPublished(true)
+        setError('Your memory made it to the wall already. No need to tidy it up!')
+      } else {
+        setError('We couldn’t tidy this up just yet. Please try again in a moment.')
+      }
       setBusy(null)
     }
   }
 
   return <section className="upload-panel" aria-label="Add a memory">
     <div className="section-title"><h2>Add a memory</h2>
-      <button className="icon-button" onClick={cancel} disabled={busy === 'cancelling'} aria-label="Discard upload and close">x</button>
+      <button className="icon-button" onClick={cancel} disabled={busy === 'cancelling'} aria-label="Close and discard this memory">x</button>
     </div>
     {!prepared && <label className={`file-picker ${busy ? 'is-busy' : ''}`}>
       <span className="upload-symbol" aria-hidden="true">+</span>
@@ -146,7 +150,7 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
       </div>
       <div className="upload-progress" role="status">
         <progress max={compression.duration} value={compression.currentTime} />
-        <span>Compressing video — {formatTime(compression.currentTime)} / {formatTime(compression.duration)}. Preview is muted; sound is kept. Keep this screen open.</span>
+        <span>Tucking your video away — {formatTime(compression.currentTime)} / {formatTime(compression.duration)}. This preview is quiet, but its sound will be there. Keep this page open for a little while.</span>
       </div>
     </div>}
     {prepared && <div className="prepared-memory">
@@ -156,19 +160,19 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
       <div className="preparation-detail">
         <h3>A little moment worth keeping</h3>
         {prepared.notice && <p className="fine-print">{prepared.notice}</p>}
-        {prepared.requiresConsent && <p className="fine-print">The original may still include details like where it was taken.</p>}
-        {busy === 'uploading' && <div className="upload-progress" role="status"><progress max={100} value={progress} /><span>{progress === 100 ? 'Finishing your memory...' : `Uploading ${progress}%`}</span></div>}
+        {prepared.requiresConsent && <p className="fine-print">The original might still remember where the photo was taken.</p>}
+        {busy === 'uploading' && <div className="upload-progress" role="status"><progress max={100} value={progress} /><span>{progress === 100 ? 'Almost on the wall...' : `Sending your memory ${progress}%`}</span></div>}
         <div className="actions">
           <button className="primary-button" disabled={!!busy} onClick={submit}>
             {busy === 'uploading' ? 'Adding your memory...' : prepared.requiresConsent
-              ? hasUpload ? 'Retry adding original' : 'Add original'
-              : hasUpload ? 'Retry adding memory' : 'Add to our wall'}
+              ? hasUpload ? 'Try adding the original again' : 'Add the original'
+              : hasUpload ? 'Try adding it again' : 'Add to our wall'}
           </button>
-          <button className="text-button" disabled={busy === 'cancelling'} onClick={cancel}>{published ? 'Close' : busy ? 'Cancel' : 'Discard'}</button>
+          <button className="text-button" disabled={busy === 'cancelling'} onClick={cancel}>{published ? 'Close' : busy === 'cancelling' ? 'Tidying up...' : busy ? 'Cancel' : 'Discard'}</button>
         </div>
       </div>
     </div>}
     {error && <p className="error-message" role="alert">{error}</p>}
-    {busy === 'preparing' && <button className="text-button" onClick={cancel}>Cancel preparation</button>}
+    {busy === 'preparing' && <button className="text-button" onClick={cancel}>Stop getting it ready</button>}
   </section>
 }
