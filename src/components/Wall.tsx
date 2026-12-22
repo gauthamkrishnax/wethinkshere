@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { wallItemKey, type Catalogue, type MediaItem, type NoteItem, type WallItem } from '../../shared/media'
 import { api } from '../api'
 import { shuffleMemories } from '../gallery-layout'
+import { createInteractionSounds, type InteractionSound } from '../interaction-sounds'
 import { zoomClose, zoomOpen } from '../viewer-zoom'
 import { Brand } from './Brand'
 import { MemoryGallery } from './MemoryGallery'
@@ -89,10 +90,14 @@ export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: b
   const [showNoteComposer, setShowNoteComposer] = useState(false)
   const [selected, setSelected] = useState<WallItem | null>(null)
   const [notice, setNotice] = useState('')
+  const [sounds] = useState(createInteractionSounds)
+  const [soundEnabled, setSoundEnabled] = useState(sounds.enabled)
+  const [soundNotice, setSoundNotice] = useState('')
   const currentRequest = useRef<AbortController | null>(null)
   const pendingBatch = useRef<AbortSignal | null>(null)
   const hasItems = batches.some(batch => batch.length > 0)
 
+  useEffect(() => sounds.stop, [sounds])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -106,6 +111,26 @@ export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: b
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [revision])
+
+  function playSound(cue: InteractionSound) {
+    void sounds.play(cue).catch(failure => {
+      console.warn('Could not play an interaction sound.', failure)
+      setSoundNotice('Interaction sounds are unavailable right now. Try toggling sound off and back on.')
+    })
+  }
+
+  function toggleSound() {
+    const enabled = !soundEnabled
+    const saved = sounds.setEnabled(enabled)
+    setSoundEnabled(enabled)
+    setSoundNotice(saved ? '' : 'This browser could not save your sound setting. It applies until you leave the wall.')
+    if (enabled) playSound('add')
+  }
+
+  function openAddPanel() {
+    playSound('add')
+    setShowUpload(true)
+  }
 
   function refresh() {
     currentRequest.current?.abort()
@@ -152,14 +177,36 @@ export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: b
     <header className="wall-heading">
       <Brand />
       <div className="wall-controls">
-        <button className="text-button" onClick={onLogout} disabled={loggingOut}>{loggingOut ? 'Logging out...' : 'Log out'}</button>
-        <button className="primary-button add-button" onClick={() => setShowUpload(true)} disabled={showUpload || showNoteComposer} aria-label="Add a memory"><span aria-hidden="true">+</span></button>
+        <div className="wall-utilities">
+          <button className="icon-button" type="button" onClick={toggleSound}
+            aria-label="Interaction sounds" aria-pressed={soundEnabled}
+            title={soundEnabled ? 'Mute interaction sounds' : 'Enable interaction sounds'}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M11 5 6 9H3v6h3l5 4z" />
+              {soundEnabled ? <path d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12" /> : <path d="m16 9 5 6m0-6-5 6" />}
+            </svg>
+          </button>
+          <button className="icon-button" type="button" onClick={onLogout} disabled={loggingOut}
+            aria-label={loggingOut ? 'Logging out...' : 'Log out'} title="Log out">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10 17v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v2m4 0 5 5-5 5m5-5H8" />
+            </svg>
+          </button>
+        </div>
+        <button className="primary-button add-button" type="button" onClick={openAddPanel}
+          disabled={showUpload || showNoteComposer} aria-label="Add a memory" title="Add a memory">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
       </div>
     </header>
+    {soundNotice && <p className="fine-print" role="status">{soundNotice}</p>}
     {showUpload && <UploadPanel onWriteNote={() => {
       setShowUpload(false)
       setShowNoteComposer(true)
     }} onClose={() => setShowUpload(false)} onComplete={() => {
+      playSound('saved')
       setShowUpload(false)
       setNotice('A little moment saved.')
       refresh()
@@ -168,6 +215,7 @@ export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: b
       setShowNoteComposer(false)
       setShowUpload(true)
     }} onSaved={() => {
+      playSound('saved')
       setShowNoteComposer(false)
       setNotice('A little note saved.')
       refresh()
@@ -176,16 +224,18 @@ export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: b
     {error && <div className="error-message" role="alert">{error} <button className="text-button" onClick={refresh}>Reload wall</button></div>}
     {loading && <div className="wall-state" role="status">Loading...</div>}
     {!loading && !error && !showUpload && !showNoteComposer && !hasItems && !cursor &&
-      <button className="empty-wall" onClick={() => setShowUpload(true)}><span aria-hidden="true">+</span> Add the first memory</button>}
+      <button className="empty-wall" onClick={openAddPanel}><span aria-hidden="true">+</span> Add the first memory</button>}
     {(hasItems || cursor) && <MemoryGallery batches={batches}
       moreComing={Boolean(cursor) && !paginationError} paused={showUpload || showNoteComposer || Boolean(selected)}
-      onNearEnd={cursor && !loadingMore && !paginationError && !showUpload && !showNoteComposer && !selected ? loadMore : undefined} onOpen={setSelected} />}
+      onNearEnd={cursor && !loadingMore && !paginationError && !showUpload && !showNoteComposer && !selected ? loadMore : undefined}
+      onOpen={item => { playSound('open'); setSelected(item) }} />}
     {loadingMore && <p className="pagination-status fine-print" role="status">Loading more memories...</p>}
     {paginationError && <div className="pagination-status error-message">
       <span role="alert">{paginationError}</span> <button className="text-button" onClick={loadMore}>Retry</button>
     </div>}
     {selected?.kind === 'note' && <NoteViewer key={selected.id} note={selected} onClose={() => setSelected(null)}
       onUpdated={(updated: NoteItem) => {
+        playSound('saved')
         setBatches(previous => previous.map(batch => batch.map(item =>
           item.kind === 'note' && item.id === updated.id ? updated : item)))
         setSelected(updated)

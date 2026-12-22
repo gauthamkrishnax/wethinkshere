@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { MediaItem, NoteItem } from '../shared/media'
-import { galleryRows, galleryTileWindow, shuffleMemories } from '../src/gallery-layout'
+import { galleryStacks, galleryTileWindow, shuffleMemories } from '../src/gallery-layout'
 
 function photo(id: string, width: number, height: number): MediaItem {
   return {
@@ -25,42 +25,45 @@ it('shuffles a batch without mutating its catalogue order', () => {
   }
 })
 
-it('keeps an 8px gap throughout both rows, even with uneven photos and notes', () => {
+it.each([380, 600, 900])('mixes two- and three-card stacks at %ipx without cropping or uneven gutters', height => {
   const note: NoteItem = { kind: 'note', id: 'note', text: 'Just us', createdAt: 1 }
   const items = [
-    photo('landscape', 1200, 900), photo('portrait', 900, 1200),
-    photo('wide', 1920, 1080), note, photo('square', 1000, 1000),
-    photo('panorama', 2800, 900), photo('daylight', 1400, 900),
-    photo('sunset', 2000, 900), photo('night', 1600, 900),
-    photo('last', 900, 1200),
+    photo('landscape', 1200, 900), photo('another landscape', 800, 600),
+    photo('wide', 2000, 1000), note, photo('square', 1000, 1000),
   ]
-  const rows = galleryRows(items, { height: 700, gap: 8 })
-  expect(rows.flat().sort((a, b) => a.order - b.order).map(tile => tile.item)).toEqual(items)
-  for (const [lane, row] of rows.entries()) {
-    expect(row.length).toBeGreaterThan(1)
-    expect(row[0].left).toBe(0)
-    expect(row[0].top).toBe(lane === 0 ? 0 : 354)
-    for (const [index, tile] of row.entries()) {
-      expect(tile.height).toBe(346)
+  const stacks = galleryStacks([items], { height, gap: 8 }).map(stack => stack.tiles)
+  expect(stacks.map(stack => stack.length)).toEqual([2, 3])
+  expect(stacks.flat().map(tile => tile.item)).toEqual(items)
+  const [[first], [wide, card, square]] = stacks
+  expect(first.left).toBe(0)
+  expect(wide.left - first.width).toBeCloseTo(8)
+  expect(wide.height).toBeLessThan(card.height)
+  expect(card.height).toBeLessThan(square.height)
+
+  for (const stack of stacks) {
+    let bottom = 0
+    for (const tile of stack) {
+      expect(tile.top).toBeCloseTo(bottom)
+      expect(tile.left).toBe(stack[0].left)
+      expect(tile.width).toBe(stack[0].width)
+      expect(tile.height).toBeLessThanOrEqual(height / 2)
       if (tile.item.kind !== 'note') expect(tile.width / tile.height).toBeCloseTo(tile.item.width / tile.item.height)
-      if (index > 0) {
-        const previous = row[index - 1]
-        expect(tile.left - previous.left - previous.width).toBeCloseTo(8)
-      }
+      bottom = tile.top + tile.height + 8
     }
+    expect(bottom - 8).toBeCloseTo(height)
   }
 })
 
-it('continues both rows when more memories arrive without moving existing tiles', () => {
+it('appends new stacks without moving previously displayed tiles', () => {
   const first = [photo('wide', 2400, 900), photo('tall', 450, 900)]
-  const next = [photo('more', 1200, 900), photo('another', 1000, 800)]
+  const next = [photo('more', 1200, 900), photo('another', 1000, 800), photo('last', 900, 1200)]
   const size = { height: 600, gap: 8 }
-  const before = galleryRows(first, size)
-  const after = galleryRows([...first, ...next], size)
+  const before = galleryStacks([first], size)
+  const after = galleryStacks([first, next], size)
 
-  expect(after.map(row => row.slice(0, 1))).toEqual(before)
-  expect(after[1][1].item).toBe(next[0])
-  expect(after[1][1].left).toBeCloseTo(before[1][0].width + 8)
+  expect(after.slice(0, before.length)).toEqual(before)
+  expect(after[1].tiles.map(tile => tile.item)).toEqual(next)
+  expect(after[1].left).toBeCloseTo(before[0].width + 8)
 })
 
 it('leaves room for an empty second row when there is only one item', () => {
@@ -68,28 +71,23 @@ it('leaves room for an empty second row when there is only one item', () => {
   const note: NoteItem = { kind: 'note', id: 'alone', text: 'Just us', createdAt: 1 }
 
   for (const [item, ratio] of [[tall, 1 / 4], [note, 4 / 5]] as const) {
-    const [top, bottom] = galleryRows([item], { height: 600, gap: 8 })
-    expect(bottom).toEqual([])
-    expect(top.map(tile => tile.item)).toEqual([item])
-    expect(top[0].height).toBe(296)
-    expect(top[0].width).toBeCloseTo(296 * ratio)
+    const stacks = galleryStacks([[item]], { height: 600, gap: 8 }).map(stack => stack.tiles)
+    expect(stacks.map(stack => stack.map(tile => tile.item))).toEqual([[item]])
+    expect(stacks[0][0].height).toBe(296)
+    expect(stacks[0][0].width).toBeCloseTo(296 * ratio)
   }
 })
 
-it('lets a note close a width difference without cropping the photo', () => {
-  const note: NoteItem = { kind: 'note', id: 'note', text: 'Just us', createdAt: 1 }
-  const image = photo('image', 1200, 900)
-  const [[picture], [card]] = galleryRows([image, note], { height: 600, gap: 8 })
-
-  expect(picture.width / picture.height).toBeCloseTo(4 / 3)
-  expect(card.width).toBeCloseTo(picture.width)
-})
-
-it('keeps cards readable beside unusually narrow media without cropping the photo', () => {
+it('leaves unavoidable space below an extreme stack rather than breaking the gutter or height cap', () => {
   const note: NoteItem = { kind: 'note', id: 'note-1', text: 'Our rainy walk', createdAt: 1 }
   const tall = photo('tall', 300, 1200)
-  const [[picture], [card]] = galleryRows([tall, note], { height: 600, gap: 8 })
+  const [{ tiles: [picture, card] }] = galleryStacks([[tall, note]], { height: 600, gap: 8 })
+
+  expect(picture.height).toBe(296)
   expect(picture.width / picture.height).toBeCloseTo(1 / 4)
+  expect(card.top - picture.height).toBeCloseTo(8)
+  expect(card.width).toBeCloseTo(picture.width)
+  expect(card.top + card.height).toBeLessThan(600)
   expect(card.width / card.height).toBeGreaterThan(1 / 2)
   expect(card.width / card.height).toBeLessThan(4 / 5)
 })

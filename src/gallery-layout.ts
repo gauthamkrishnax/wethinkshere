@@ -2,7 +2,8 @@ import type { WallItem } from '../shared/media'
 
 export type GallerySize = { width: number; height: number; gap: number }
 type TileSpan = { left: number; width: number }
-export type GalleryTile = TileSpan & { item: WallItem; top: number; height: number; order: number }
+export type GalleryTile = TileSpan & { item: WallItem; top: number; height: number }
+type GalleryStack = TileSpan & { tiles: GalleryTile[] }
 
 export function shuffleMemories(items: readonly WallItem[]) {
   const shuffled = [...items]
@@ -32,20 +33,38 @@ export function galleryTileWindow(spans: readonly TileSpan[], viewport: number, 
   return indices
 }
 
-export function galleryRows(items: readonly WallItem[], { height, gap }: Pick<GallerySize, 'height' | 'gap'>) {
-  const rows: [GalleryTile[], GalleryTile[]] = [[], []]
-  const ends = [0, 0]
-  const rowHeight = (height - gap) / 2
-  for (const [order, item] of items.entries()) {
-    const lane = ends[0] <= ends[1] ? 0 : 1
-    const row = rows[lane]
-    const left = ends[lane] + (row.length ? gap : 0)
-    const room = ends[1 - lane] - left
-    const width = item.kind === 'note'
-      ? Math.min(rowHeight * 16 / 9, Math.max(rowHeight * 0.6, room > 0 ? room : rowHeight * 0.8))
-      : rowHeight * ((item.width || 1) / (item.height || 1))
-    row.push({ item, left, width, top: lane * (rowHeight + gap), height: rowHeight, order })
-    ends[lane] = left + width
+export function galleryStacks(batches: readonly (readonly WallItem[])[], { height, gap }: Pick<GallerySize, 'height' | 'gap'>) {
+  const stacks: GalleryStack[] = []
+  const maxTileHeight = (height - gap) / 2
+  let left = 0
+
+  // Keep batch boundaries so appending a page never repacks existing tiles.
+  for (const batch of batches) {
+    for (let start = 0; start < batch.length;) {
+      const remaining = batch.length - start
+      const prefersThree = stacks.length % 2 === 1 && remaining >= 5
+      const count = height > 2 * gap && (remaining === 3 || prefersThree) ? 3 : Math.min(2, remaining)
+      const items = batch.slice(start, start + count)
+      const mediaRatios = items.flatMap(item => item.kind === 'note' ? [] : [(item.width || 1) / (item.height || 1)])
+      const noteRatio = mediaRatios.length
+        ? Math.min(16 / 9, Math.max(0.6, mediaRatios.length / mediaRatios.reduce((sum, ratio) => sum + 1 / ratio, 0)))
+        : 0.8
+      let mediaIndex = 0
+      const ratios = items.map(item => item.kind === 'note' ? noteRatio : mediaRatios[mediaIndex++])
+      // At a shared width the tile heights add up to width times the sum of inverse ratios.
+      const fillWidth = (height - (count - 1) * gap) / ratios.reduce((sum, ratio) => sum + 1 / ratio, 0)
+      const width = Math.min(fillWidth, maxTileHeight * Math.min(...ratios))
+      let top = 0
+      const tiles = items.map((item, index) => {
+        const tileHeight = width / ratios[index]
+        const tile = { item, left, top, width, height: tileHeight }
+        top += tileHeight + gap
+        return tile
+      })
+      stacks.push({ left, width, tiles })
+      left += width + gap
+      start += count
+    }
   }
-  return rows
+  return stacks
 }
