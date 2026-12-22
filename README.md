@@ -162,7 +162,13 @@ sweep. R2/D1 are not one atomic transaction.
 The wall loads more memories as you scroll sideways and stops at the end
 without repeating them. It uses cursor pagination, virtualized gallery pages,
 lazy previews, no video-grid autoplay, and authenticated single-range video
-delivery. Unsupported/multiple/unsatisfiable
+delivery. To keep later memories discoverable, the wall drifts slowly sideways
+and bounces between its ends; touching, scrolling, or keyboard focus pauses it,
+and it resumes after four seconds idle. Tiles have a fixed slight tilt, reveal
+one after another, and an on-screen tile occasionally shows its true colours.
+Opening a memory morphs it into the viewer where View Transitions are supported.
+The drift, reveal, spotlight, and open animation are off when the device asks
+for reduced motion. Unsupported/multiple/unsatisfiable
 ranges return 416; valid ranges return 206. `HEAD` returns full object metadata.
 
 ## Production setup: operator action required

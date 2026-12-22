@@ -1,15 +1,43 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { MediaItem } from '../../shared/media'
 import { galleryPages, galleryPageWindow, type GallerySize } from '../gallery-layout'
+import { driftSecondsPerScreen, driftStep, tileTilt, type DriftState } from '../gallery-motion'
+import { prefersReducedMotion } from '../view-transition'
 
-export function MemoryGallery({ batches, onNearEnd, onOpen }: {
+const resumeAfterMs = 4000
+const revealStepMs = 60
+const maxRevealDelayMs = 600
+const spotlightEveryMs = 6000
+const spotlightForMs = 2500
+// Drift moves the wall every frame; only re-render when it has moved noticeably.
+const scrollQuantum = 16
+
+function useReducedMotion() {
+  const [reduced, setReduced] = useState(prefersReducedMotion)
+  useEffect(() => {
+    const query = matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => setReduced(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return reduced
+}
+
+export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }: {
   batches: MediaItem[][]
+  moreComing: boolean
+  paused: boolean
   onNearEnd?: () => void
-  onOpen(item: MediaItem): void
+  onOpen(item: MediaItem, tile: HTMLElement): void
 }) {
   const viewport = useRef<HTMLDivElement>(null)
+  const spotlightMix = useRef<SVGFECompositeElement>(null)
   const previewObserver = useRef<IntersectionObserver | null>(null)
-  const seenPreviews = useRef(new Set<string>())
+  const revealStarted = useRef(new Set<string>())
+  const revealQueue = useRef(0)
+  const drift = useRef({ halted: true, moreComing: false })
+  const reducedMotion = useReducedMotion()
+  const [reveals, setReveals] = useState<ReadonlyMap<string, number | 'done'>>(new Map())
   const [size, setSize] = useState<GallerySize | null>(null)
   const [scrollLeft, setScrollLeft] = useState(0)
   const [focusedPage, setFocusedPage] = useState<number | null>(null)
@@ -28,6 +56,10 @@ export function MemoryGallery({ batches, onNearEnd, onOpen }: {
   const trackWidth = pages?.length && size ? pages.length * stride - size.gap : 0
   const overflowing = Boolean(size && trackWidth > size.width)
 
+  useEffect(() => {
+    drift.current = { halted: paused || reducedMotion || !overflowing, moreComing }
+  })
+
   useLayoutEffect(() => {
     const region = viewport.current!
     const measure = () => {
@@ -37,21 +69,27 @@ export function MemoryGallery({ batches, onNearEnd, onOpen }: {
       setSize(previous => width > gap && height > 0
         ? previous?.width === width && previous.height === height && previous.gap === gap ? previous : { width, height, gap }
         : null)
-      setScrollLeft(region.scrollLeft)
+      setScrollLeft(Math.round(region.scrollLeft / scrollQuantum) * scrollQuantum)
     }
     const observer = new ResizeObserver(measure)
     observer.observe(region)
     measure()
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     const previews = new IntersectionObserver(entries => {
-      for (const { target, isIntersecting, intersectionRatio } of entries) {
-        if (!isIntersecting || intersectionRatio < .1 || !(target instanceof HTMLImageElement)) continue
+      const now = performance.now()
+      const started: [string, number][] = []
+      const visible = entries.filter(entry => entry.isIntersecting && entry.intersectionRatio >= .1)
+        .sort((a, b) => a.boundingClientRect.left - b.boundingClientRect.left || a.boundingClientRect.top - b.boundingClientRect.top)
+      for (const { target } of visible) {
         previews.unobserve(target)
-        const id = target.dataset.previewId
-        if (!target.isConnected || !id || seenPreviews.current.has(id)) continue
-        seenPreviews.current.add(id)
-        if (!reducedMotion.matches) target.classList.add('preview-entering')
+        const id = target instanceof HTMLElement ? target.dataset.memoryId : undefined
+        if (!target.isConnected || !id || revealStarted.current.has(id)) continue
+        revealStarted.current.add(id)
+        // Queue reveals so tiles arriving together still appear one after another.
+        const delay = Math.min(Math.max(0, revealQueue.current - now), maxRevealDelayMs)
+        revealQueue.current = now + delay + revealStepMs
+        started.push([id, Math.round(delay)])
       }
+      if (started.length) setReveals(previous => new Map([...previous, ...started]))
     }, { root: region, threshold: .1 })
     previewObserver.current = previews
     return () => {
@@ -61,8 +99,108 @@ export function MemoryGallery({ batches, onNearEnd, onOpen }: {
     }
   }, [])
 
-  const trackPreview = useCallback((image: HTMLImageElement | null) => {
-    if (image) return () => previewObserver.current?.unobserve(image)
+  useEffect(() => {
+    const region = viewport.current!
+    let idleUntil = performance.now() + resumeAfterMs
+    let keyboardFocus = false
+    let state: DriftState = { position: region.scrollLeft, direction: 1 }
+    let written = region.scrollLeft
+    let last = performance.now()
+    let frame = 0
+    const interact = () => { idleUntil = performance.now() + resumeAfterMs }
+    const focusIn = (event: FocusEvent) => {
+      keyboardFocus = event.target instanceof Element && event.target.matches(':focus-visible')
+      interact()
+    }
+    const focusOut = (event: FocusEvent) => {
+      if (!(event.relatedTarget instanceof Node && region.contains(event.relatedTarget))) keyboardFocus = false
+    }
+    const tick = (now: number) => {
+      const elapsed = (now - last) / 1000
+      last = now
+      // Any scroll we did not make (touch momentum, scrollbar, keys) counts as interaction.
+      if (Math.abs(region.scrollLeft - written) > 2) interact()
+      if (drift.current.halted) idleUntil = Math.max(idleUntil, now + resumeAfterMs)
+      if (keyboardFocus || now < idleUntil) {
+        state = { position: region.scrollLeft, direction: state.direction }
+      } else {
+        state = driftStep(state, {
+          maxScroll: region.scrollWidth - region.clientWidth,
+          speed: region.clientWidth / driftSecondsPerScreen,
+          moreComing: drift.current.moreComing,
+          elapsed,
+        })
+        region.scrollLeft = state.position
+      }
+      written = region.scrollLeft
+      frame = requestAnimationFrame(tick)
+    }
+    const passive = { passive: true }
+    for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const) region.addEventListener(type, interact, passive)
+    region.addEventListener('focusin', focusIn)
+    region.addEventListener('focusout', focusOut)
+    frame = requestAnimationFrame(tick)
+    return () => {
+      cancelAnimationFrame(frame)
+      for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const) region.removeEventListener(type, interact)
+      region.removeEventListener('focusin', focusIn)
+      region.removeEventListener('focusout', focusOut)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (reducedMotion || paused) return
+    const region = viewport.current!
+    const mix = spotlightMix.current!
+    let active: HTMLImageElement | null = null
+    let frame = 0
+    const finish = () => {
+      active?.style.removeProperty('filter')
+      active = null
+    }
+    const timer = setInterval(() => {
+      if (active || document.hidden) return
+      const bounds = region.getBoundingClientRect()
+      const candidates = [...region.querySelectorAll<HTMLImageElement>(
+        '.memory-card:not(.memory-pending) .memory-image:not(.preview-unavailable) > img',
+      )].filter(image => {
+        if (!image.complete || !image.naturalWidth) return false
+        const rect = image.getBoundingClientRect()
+        const centre = rect.left + rect.width / 2
+        return centre > bounds.left && centre < bounds.right
+      })
+      const image = candidates[Math.floor(Math.random() * candidates.length)]
+      if (!image) return
+      active = image
+      const start = performance.now()
+      const step = (now: number) => {
+        const progress = Math.min(1, (now - start) / spotlightForMs)
+        const colour = Math.min(1, Math.sin(Math.PI * progress) * 1.5)
+        mix.setAttribute('k2', String(colour))
+        mix.setAttribute('k3', String(1 - colour))
+        if (progress < 1) frame = requestAnimationFrame(step)
+        else finish()
+      }
+      // The spotlight filter starts identical to the tint, so swapping filters does not flash.
+      mix.setAttribute('k2', '0')
+      mix.setAttribute('k3', '1')
+      image.style.setProperty('filter', 'url(#memory-spotlight)')
+      frame = requestAnimationFrame(step)
+    }, spotlightEveryMs)
+    return () => {
+      clearInterval(timer)
+      cancelAnimationFrame(frame)
+      finish()
+    }
+  }, [reducedMotion, paused])
+
+  const trackCard = useCallback((card: HTMLElement | null) => {
+    if (card) return () => previewObserver.current?.unobserve(card)
+  }, [])
+
+  const revealWhenSeen = useCallback((image: HTMLImageElement, id: string) => {
+    const card = image.closest('.memory-card')
+    if (card && !revealStarted.current.has(id)) previewObserver.current?.observe(card)
   }, [])
 
   useEffect(() => {
@@ -70,15 +208,25 @@ export function MemoryGallery({ batches, onNearEnd, onOpen }: {
   }, [pages, size, trackWidth, scrollLeft, onNearEnd])
 
   function tile(item: MediaItem) {
-    return <article className="memory-card" key={item.id}>
-      <button className="memory-image" onClick={() => onOpen(item)} aria-label={`Open ${item.kind}: ${item.caption || item.filename}`}>
-        <img ref={trackPreview} data-preview-id={item.id} src={item.previewUrl} alt="" loading="lazy" decoding="async"
-          onAnimationEnd={event => event.currentTarget.classList.remove('preview-entering')} onError={event => {
+    const reveal = reveals.get(item.id)
+    const motion = reducedMotion || reveal === 'done' ? '' : reveal === undefined ? ' memory-pending' : ' memory-entering'
+    return <article className={`memory-card${motion}`} key={item.id} ref={trackCard} data-memory-id={item.id}
+      style={{
+        '--tilt': `${tileTilt(item.id).toFixed(2)}deg`,
+        '--reveal-delay': typeof reveal === 'number' ? `${reveal}ms` : undefined,
+      } as CSSProperties}
+      onAnimationEnd={event => {
+        if (event.target === event.currentTarget && event.animationName === 'memory-enter') {
+          setReveals(previous => new Map(previous).set(item.id, 'done'))
+        }
+      }}>
+      <button className="memory-image" onClick={event => onOpen(item, event.currentTarget)} aria-label={`Open ${item.kind}: ${item.caption || item.filename}`}>
+        <img src={item.previewUrl} alt="" loading="lazy" decoding="async" onError={event => {
           event.currentTarget.closest('button')?.classList.add('preview-unavailable')
+          revealWhenSeen(event.currentTarget, item.id)
         }} onLoad={event => {
-          const image = event.currentTarget
-          image.closest('button')?.classList.remove('preview-unavailable')
-          if (!seenPreviews.current.has(item.id)) previewObserver.current?.observe(image)
+          event.currentTarget.closest('button')?.classList.remove('preview-unavailable')
+          revealWhenSeen(event.currentTarget, item.id)
         }} />
         <span className="preview-error">Preview unavailable</span>
         {item.kind === 'video' && <span className="video-badge" aria-hidden="true">
@@ -108,7 +256,7 @@ export function MemoryGallery({ batches, onNearEnd, onOpen }: {
   return <div className="gallery-viewport" ref={viewport} role="region" aria-label="Memories"
     aria-description={overflowing ? 'Use the left and right arrow keys to browse.' : undefined}
     tabIndex={overflowing ? 0 : undefined}
-    onScroll={event => setScrollLeft(event.currentTarget.scrollLeft)}
+    onScroll={event => setScrollLeft(Math.round(event.currentTarget.scrollLeft / scrollQuantum) * scrollQuantum)}
     onKeyDown={event => {
       if (!overflowing || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
       event.preventDefault()
@@ -124,6 +272,15 @@ export function MemoryGallery({ batches, onNearEnd, onOpen }: {
             <feFuncG type="table" tableValues="0.0863 0.8902" />
             <feFuncB type="table" tableValues="0.1490 0.8431" />
           </feComponentTransfer>
+        </filter>
+        <filter id="memory-spotlight" colorInterpolationFilters="sRGB">
+          <feColorMatrix in="SourceGraphic" type="saturate" values="0" />
+          <feComponentTransfer result="tinted">
+            <feFuncR type="table" tableValues="0.1882 1" />
+            <feFuncG type="table" tableValues="0.0863 0.8902" />
+            <feFuncB type="table" tableValues="0.1490 0.8431" />
+          </feComponentTransfer>
+          <feComposite ref={spotlightMix} in="SourceGraphic" in2="tinted" operator="arithmetic" k1="0" k2="0" k3="1" k4="0" />
         </filter>
       </defs>
     </svg>

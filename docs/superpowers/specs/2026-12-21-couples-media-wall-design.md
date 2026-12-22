@@ -239,6 +239,14 @@ in the UI. Do not turn failed operations into success-shaped responses.
   first.
 - Horizontal infinite scrolling until the cursor is exhausted, with
   virtualized pages, lazy thumbnails, and retry in place on failure.
+- A slow automatic drift that bounces between the ends, waits at the end while
+  more memories load, pauses on touch, scroll, or keyboard focus, and resumes
+  after four idle seconds. It stays paused while the viewer or upload panel is
+  open.
+- Light motion: a stable slight tilt per tile, staggered first reveal, an
+  occasional true-colour spotlight on a visible tile, and an open/close morph
+  using View Transitions where supported. Reduced-motion preferences disable
+  all movement.
 - Full-screen photos and tap-to-play videos.
 - No autoplaying full videos throughout the wall.
 - The upload form and viewer omit caption controls, and the viewer omits upload
