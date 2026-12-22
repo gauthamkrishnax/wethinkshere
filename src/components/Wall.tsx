@@ -1,22 +1,40 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Catalogue, MediaItem } from '../../shared/media'
 import { api } from '../api'
 import { shuffleMemories } from '../gallery-layout'
+import { zoomClose, zoomOpen } from '../viewer-zoom'
 import { Brand } from './Brand'
 import { MemoryGallery } from './MemoryGallery'
 import { UploadPanel } from './UploadPanel'
+
+function memoryTile(id: string) {
+  return document.querySelector(`[data-memory-id="${CSS.escape(id)}"] .memory-image`)
+}
 
 function Viewer({ item, onClose, onDeleted }: {
   item: MediaItem; onClose(): void; onDeleted(): void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const media = useRef<HTMLDivElement>(null)
+  const closing = useRef(false)
+  const aspect = (item.width || 1) / (item.height || 1)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
+  const [photoLoaded, setPhotoLoaded] = useState(false)
+  // Open before paint so the zoom starts from the tile without a flash.
+  useLayoutEffect(() => {
     const element = dialog.current!
     element.showModal()
+    zoomOpen(element, media.current!, memoryTile(item.id), aspect)
     return () => element.close()
-  }, [])
+  }, [item.id, aspect])
+
+  async function close() {
+    if (closing.current) return
+    closing.current = true
+    await zoomClose(dialog.current!, media.current!, memoryTile(item.id), aspect)
+    onClose()
+  }
 
   async function remove() {
     if (!window.confirm('Delete this memory and its preview? This cannot be undone. Your local original is not affected.')) return
@@ -30,17 +48,21 @@ function Viewer({ item, onClose, onDeleted }: {
     } finally { setBusy(false) }
   }
 
-  return <dialog ref={dialog} className="viewer" onClose={() => { if (!dialog.current?.open) onClose() }} aria-label="Memory viewer">
+  return <dialog ref={dialog} className="viewer" aria-label="Memory viewer"
+    onCancel={event => { event.preventDefault(); close() }}
+    onClose={() => { if (!dialog.current?.open) onClose() }}>
     <div className="viewer-toolbar">
-      <button className="icon-button viewer-close" onClick={() => dialog.current?.close()} aria-label="Close memory viewer" autoFocus>
+      <button className="icon-button viewer-close" onClick={close} aria-label="Close memory viewer" autoFocus>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="m6 6 12 12M18 6 6 18" />
         </svg>
       </button>
     </div>
-    <div className="viewer-media">
+    <div className="viewer-media" ref={media}>
       {item.kind === 'photo'
-        ? <img src={item.url} alt={item.caption || 'Shared photo'} onError={() => setError('This photo could not be loaded. Check your connection or unlock your space again.')} />
+        ? <img src={item.url} alt={item.caption || 'Shared photo'}
+          style={photoLoaded ? undefined : { backgroundImage: `url("${item.previewUrl}")` }}
+          onLoad={() => setPhotoLoaded(true)} onError={() => setError('This photo could not be loaded. Check your connection or unlock your space again.')} />
         : <video src={item.url} poster={item.previewUrl} controls playsInline preload="metadata" onError={() => setError('This video could not be played. Check your session, connection, and browser codec support.')} />}
     </div>
     <div className="viewer-detail">
@@ -67,6 +89,7 @@ export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: b
   const currentRequest = useRef<AbortController | null>(null)
   const pendingBatch = useRef<AbortSignal | null>(null)
   const hasItems = batches.some(batch => batch.length > 0)
+
 
   useEffect(() => {
     const controller = new AbortController()
@@ -140,6 +163,7 @@ export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: b
     {!loading && !error && !showUpload && !hasItems && !cursor &&
       <button className="empty-wall" onClick={() => setShowUpload(true)}><span aria-hidden="true">+</span> Add the first memory</button>}
     {(hasItems || cursor) && <MemoryGallery batches={batches}
+      moreComing={Boolean(cursor) && !paginationError} paused={showUpload || Boolean(selected)}
       onNearEnd={cursor && !loadingMore && !paginationError && !showUpload && !selected ? loadMore : undefined} onOpen={setSelected} />}
     {loadingMore && <p className="pagination-status fine-print" role="status">Loading more memories...</p>}
     {paginationError && <div className="pagination-status error-message">

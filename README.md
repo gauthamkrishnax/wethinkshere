@@ -119,10 +119,17 @@ recognition does not guarantee codec support on another device. Prefer H.264/AAC
 MP4 for interoperability; convert MOV/unsupported HEVC before uploading.
 
 The app generates a poster and lets you preview the video before upload.
-For a supported original up to 80 MB, select **Add original**; original metadata
-may remain. For larger videos, compatible browsers try making a smaller copy of
-clips up to two minutes. If it cannot make a playable copy under the upload
-limit, trim or convert the clip first.
+Compatible browsers make a smaller copy when a clip exceeds 720p, is above about
+2.7 Mbps including audio, or is over the 80 MB upload limit. The copy is at most
+720p, targets 2.5 Mbps video plus 128 kbps audio, and uses MP4 when supported or
+WebM otherwise. While it is being prepared, a muted live preview and elapsed-time
+progress are shown; the original audio is retained. Keep the page open, since
+preparation plays the clip at its normal speed and is limited to two minutes.
+Clips already within the size, resolution, and bitrate targets are left alone.
+If optimization is unavailable, fails, or does not make the file smaller, a
+supported original up to 80 MB can still be selected explicitly; original
+metadata may remain. If the original is over the upload limit, trim or convert
+the clip first.
 
 Microsoft Dev Tunnels have a separate 16 MB request limit. A video under
 80 MB can still get HTTP 413 through a tunnel; trim or compress it before
@@ -162,7 +169,13 @@ sweep. R2/D1 are not one atomic transaction.
 The wall loads more memories as you scroll sideways and stops at the end
 without repeating them. It uses cursor pagination, virtualized gallery pages,
 lazy previews, no video-grid autoplay, and authenticated single-range video
-delivery. Unsupported/multiple/unsatisfiable
+delivery. Each gallery page stretches its rows to fill the wall's height without
+cropping, so page widths vary. To keep later memories discoverable, the wall drifts slowly sideways
+and bounces between its ends; touching, scrolling, or keyboard focus pauses it,
+and it resumes after three seconds idle. Tiles reveal one after another,
+random on-screen tiles briefly show their true colours every second or two, and
+opening a memory zooms it from its tile into the viewer. The drift, reveal, spotlight, and open animation are off when the device asks
+for reduced motion. Unsupported/multiple/unsatisfiable
 ranges return 416; valid ranges return 206. `HEAD` returns full object metadata.
 
 ## Production setup: operator action required

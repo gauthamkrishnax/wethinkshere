@@ -114,14 +114,21 @@ fallbacks can retain metadata such as location, so explain that distinction.
 ### Short videos
 
 - Generate a poster image in the browser when decoding is supported.
-- Attempt optimization for videos over 80 MB using a compatible browser
-  decoding and encoding pipeline. Trim or convert when it cannot produce
-  a playable copy within the limit.
-- Preserve aspect ratio, orientation, and audio.
-- Show preparation progress and allow cancellation.
+- When a clip exceeds 720p, is above approximately 2.7 Mbps including audio, or
+  exceeds the 80 MB upload limit, attempt browser-side optimization when supported.
+  Limit output to 1,280 pixels on the longest edge, target 2.5 Mbps video plus
+  128 kbps audio, and prefer MP4 (H.264/AAC) with WebM as the fallback.
+- Preserve aspect ratio, orientation, and audio; verify output playback and
+  seeking before upload.
+- Show a muted live canvas preview and elapsed-time progress during compression,
+  allow cancellation, and explain that the page must remain open. Compression is
+  limited to two-minute clips.
+- Keep clips already within size, resolution, and bitrate targets unchanged.
 - For an original within the limit, use a clearly labeled Add original action
   and disclose that original metadata can remain.
-- An optimization failure must not silently become a successful original upload.
+- If optimization fails or does not reduce size, an original within the limit
+  still requires explicit consent; an optimization failure must not silently
+  become a successful original upload.
 - If the browser cannot play the original format, explain that the user needs to
   convert it before upload; an R2 upload does not make an unsupported codec play.
 
@@ -238,7 +245,17 @@ in the UI. Do not turn failed operations into success-shaped responses.
   existing display order stable while browsing. The API still paginates newest
   first.
 - Horizontal infinite scrolling until the cursor is exhausted, with
-  virtualized pages, lazy thumbnails, and retry in place on failure.
+  virtualized pages, lazy thumbnails, and retry in place on failure. Each page
+  scales its rows uniformly to fill the gallery height without cropping, so
+  page widths vary.
+- A slow automatic drift that bounces between the ends, waits at the end while
+  more memories load, pauses on touch, scroll, or keyboard focus, and resumes
+  after three idle seconds. It stays paused while the viewer or upload panel is
+  open.
+- Light motion: staggered first reveal, a
+  frequent true-colour spotlight on a random visible tile, and a zoom from the
+  tile into the viewer and back. Reduced-motion preferences disable
+  all movement.
 - Full-screen photos and tap-to-play videos.
 - No autoplaying full videos throughout the wall.
 - The upload form and viewer omit caption controls, and the viewer omits upload

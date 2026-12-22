@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { fitWithin, selectPhotoVersion, verifyVideoEncoding } from '../src/media-policy'
+import {
+  fitWithin, selectPhotoVersion, selectVideoMime, shouldCompressVideo, verifyVideoEncoding,
+} from '../src/media-policy'
 
 describe('photo preparation policy', () => {
   it.each([
@@ -41,5 +43,24 @@ describe('photo preparation policy', () => {
     expect(selectPhotoVersion(100, 200, 6000, 4000, 'image/jpeg')).toBe('encoded')
     expect(selectPhotoVersion(200, 100, 1200, 800, 'image/png')).toBe('encoded')
     expect(selectPhotoVersion(100, 200, 1200, 800, 'image/heic')).toBe('encoded')
+  })
+
+  describe('video preparation policy', () => {
+    it('compresses videos above 720p or above the target bitrate', () => {
+      expect(shouldCompressVideo(20_000_000, 1920, 1080, 60)).toBe(true)
+      expect(shouldCompressVideo(25_000_000, 1280, 720, 60)).toBe(true)
+      expect(shouldCompressVideo(81_000_000, 1280, 720, 300)).toBe(true)
+    })
+
+    it('skips compression when a video already fits the resolution and bitrate targets', () => {
+      expect(shouldCompressVideo(18_000_000, 1280, 720, 60)).toBe(false)
+      expect(shouldCompressVideo(5_000_000, 720, 1280, 30)).toBe(false)
+    })
+
+    it('prefers MP4 recording and falls back to WebM only when supported', () => {
+      expect(selectVideoMime(type => type.startsWith('video/mp4'))).toMatch(/^video\/mp4/)
+      expect(selectVideoMime(type => type === 'video/webm;codecs=vp8,opus')).toBe('video/webm;codecs=vp8,opus')
+      expect(selectVideoMime(() => false)).toBeNull()
+    })
   })
 })
