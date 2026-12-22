@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  fitWithin, selectPhotoVersion, selectVideoMime, shouldCompressVideo, verifyVideoEncoding, videoEncodingSize,
+  fitWithin, selectPhotoVersion, shouldCompressVideo, verifyVideoEncoding, videoEncodingSize,
 } from '../src/media-policy'
 
 describe('photo preparation policy', () => {
@@ -14,28 +14,22 @@ describe('photo preparation policy', () => {
   })
 
   describe('encoded video validation', () => {
-    const expected = { width: 640, height: 360, duration: 5 }
+    const expected = { width: 640, height: 360, duration: 5, audioTracks: 1 }
     it('accepts a playable encoding with matching dimensions, duration, and audio', () => {
       expect(() => verifyVideoEncoding({ ...expected, audioTracks: 1 }, expected)).not.toThrow()
     })
-    it('allows short recorder tail padding without accepting a shortened clip', () => {
+    it('allows minor end padding without accepting a shortened clip', () => {
       expect(() => verifyVideoEncoding({ ...expected, duration: 5.12, audioTracks: 1 }, expected)).not.toThrow()
       expect(() => verifyVideoEncoding({ ...expected, duration: 4.88, audioTracks: 1 }, expected)).toThrow(/little video got changed/)
       expect(() => verifyVideoEncoding({ ...expected, duration: 5.25, audioTracks: 1 }, expected)).toThrow(/little video got changed/)
     })
-    it('allows a measured recorder lead-in before playback without accepting truncation', () => {
-      const withLeadIn = { ...expected, duration: 10, leadIn: 0.6 }
-      expect(() => verifyVideoEncoding({ ...expected, duration: 10.65, audioTracks: 1 }, withLeadIn)).not.toThrow()
-      expect(() => verifyVideoEncoding({ ...expected, duration: 10.9, audioTracks: 1 }, withLeadIn)).toThrow(/little video got changed/)
-      expect(() => verifyVideoEncoding({ ...expected, duration: 9.75, audioTracks: 1 }, withLeadIn)).toThrow(/little video got changed/)
+    it('can make a smaller copy of a video that never had sound', () => {
+      const silent = { ...expected, audioTracks: 0 }
+      expect(() => verifyVideoEncoding(silent, silent)).not.toThrow()
     })
-    it('gently explains when the video has changed during preparation', () => {
-      expect(() => verifyVideoEncoding({ ...expected, duration: 9.84, audioTracks: 1 }, { ...expected, duration: 10 }))
-        .toThrow(/add the original/)
-    })
-    it('gently explains when the video duration cannot be checked', () => {
-      expect(() => verifyVideoEncoding({ ...expected, duration: Infinity, audioTracks: 1 }, expected))
-        .toThrow(/add the original/)
+    it('rejects a copy that loses one of the original audio tracks', () => {
+      expect(() => verifyVideoEncoding({ ...expected, audioTracks: 1 }, { ...expected, audioTracks: 2 }))
+        .toThrow(/sound/)
     })
     it.each([
       { width: 640, height: 360, duration: Infinity, audioTracks: 1 },
@@ -79,10 +73,5 @@ describe('photo preparation policy', () => {
       expect(shouldCompressVideo(5_000_000, 720, 1280, 30)).toBe(false)
     })
 
-    it('prefers MP4 recording and falls back to WebM only when supported', () => {
-      expect(selectVideoMime(type => type.startsWith('video/mp4'))).toMatch(/^video\/mp4/)
-      expect(selectVideoMime(type => type === 'video/webm;codecs=vp8,opus')).toBe('video/webm;codecs=vp8,opus')
-      expect(selectVideoMime(() => false)).toBeNull()
-    })
   })
 })

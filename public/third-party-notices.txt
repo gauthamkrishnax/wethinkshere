@@ -1,0 +1,3 @@
+Mediabunny 1.66.8
+Mediabunny is licensed under the Mozilla Public License, version 2.0.
+Corresponding source code and license: https://github.com/Vanilagy/mediabunny/tree/v1.66.8

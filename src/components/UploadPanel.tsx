@@ -150,7 +150,7 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
       </div>
       <div className="upload-progress" role="status">
         <progress max={compression.duration} value={compression.currentTime} />
-        <span>Tucking your video away — {formatTime(compression.currentTime)} / {formatTime(compression.duration)}. This preview is quiet, but its sound will be there. Keep this page open for a little while.</span>
+        <span>Tucking your video away — {formatTime(compression.currentTime)} / {formatTime(compression.duration)}. The preview is muted, but your video keeps its sound. Keep this page open for a little while.</span>
       </div>
     </div>}
     {prepared && <div className="prepared-memory">
@@ -160,7 +160,7 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
       <div className="preparation-detail">
         <h3>A little moment worth keeping</h3>
         {prepared.notice && <p className="fine-print">{prepared.notice}</p>}
-        {prepared.requiresConsent && <p className="fine-print">The original might still remember where the photo was taken.</p>}
+        {prepared.requiresConsent && <p className="fine-print">The original might still remember where it was taken.</p>}
         {busy === 'uploading' && <div className="upload-progress" role="status"><progress max={100} value={progress} /><span>{progress === 100 ? 'Almost on the wall...' : `Sending your memory ${progress}%`}</span></div>}
         <div className="actions">
           <button className="primary-button" disabled={!!busy} onClick={submit}>
