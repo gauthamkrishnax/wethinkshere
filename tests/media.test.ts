@@ -2,8 +2,19 @@ import { describe, expect, it } from 'vitest'
 import {
   fitWithin, selectPhotoVersion, shouldCompressVideo, verifyVideoEncoding, videoEncodingSize,
 } from '../src/media-policy'
+import { countNoteCharacters, wallItemKey } from '../shared/media'
 
 describe('photo preparation policy', () => {
+  it('counts note characters by Unicode code point', () => {
+    expect(countNoteCharacters('💌'.repeat(280))).toBe(280)
+    expect(countNoteCharacters('💌'.repeat(281))).toBe(281)
+  })
+
+  it('keeps wall identity distinct when different item kinds share an ID', () => {
+    expect(wallItemKey({ kind: 'note', id: 'same-id' }))
+      .not.toBe(wallItemKey({ kind: 'photo', id: 'same-id' }))
+  })
+
   it.each([
     [6000, 4000, 2560, { width: 2560, height: 1707 }],
     [4000, 6000, 2560, { width: 1707, height: 2560 }],

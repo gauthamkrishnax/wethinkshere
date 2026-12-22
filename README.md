@@ -96,6 +96,14 @@ the server-side resources. Logout cannot erase already downloaded files.
 
 ## Media behavior
 
+### Little notes
+
+Leave a short note right from the wall's add button. Notes appear as blush-paper
+cards among photos and videos, and either of you can read, edit, or delete them.
+They are stored as private text in D1, use the same shared-password access as
+the wall, and do not have an author name or use R2. Each note can be up to 280
+Unicode code points.
+
 ### Photos
 
 The browser decodes and orients photos, limits their longest edge to 2,560 pixels
@@ -172,8 +180,10 @@ sweep. R2/D1 are not one atomic transaction.
 The wall loads more memories as you scroll sideways and stops at the end
 without repeating them. It uses cursor pagination, virtualized gallery pages,
 lazy previews, no video-grid autoplay, and authenticated single-range video
-delivery. Each gallery page stretches its rows to fill the wall's height without
-cropping, so page widths vary. To keep later memories discoverable, the wall drifts slowly sideways
+delivery. Gallery pages use at least two rows when there are enough memories,
+and no tile takes more than half the gallery height. A lone memory leaves space
+for a second row. Tiles keep their aspect ratios, so page widths vary.
+To keep later memories discoverable, the wall drifts slowly sideways
 and bounces between its ends; touching, scrolling, or keyboard focus pauses it,
 and it resumes after three seconds idle. Tiles reveal one after another,
 random on-screen tiles briefly show their true colours every second or two, and

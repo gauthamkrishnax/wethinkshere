@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import type { MediaItem } from '../../shared/media'
+import { wallItemKey, type WallItem } from '../../shared/media'
 import { galleryPages, galleryPageWindow, type GalleryPage, type GallerySize } from '../gallery-layout'
 import { driftSecondsPerScreen, driftStep, type DriftState } from '../gallery-motion'
 import { prefersReducedMotion } from '../viewer-zoom'
@@ -24,11 +24,11 @@ function useReducedMotion() {
 }
 
 export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }: {
-  batches: MediaItem[][]
+  batches: WallItem[][]
   moreComing: boolean
   paused: boolean
   onNearEnd?: () => void
-  onOpen(item: MediaItem): void
+  onOpen(item: WallItem): void
 }) {
   const viewport = useRef<HTMLDivElement>(null)
   const spotlightMix = useRef<SVGFECompositeElement>(null)
@@ -90,7 +90,7 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
         .sort((a, b) => a.boundingClientRect.left - b.boundingClientRect.left || a.boundingClientRect.top - b.boundingClientRect.top)
       for (const { target } of visible) {
         previews.unobserve(target)
-        const id = target instanceof HTMLElement ? target.dataset.memoryId : undefined
+        const id = target instanceof HTMLElement ? target.dataset.revealKey : undefined
         if (!target.isConnected || !id || revealStarted.current.has(id)) continue
         revealStarted.current.add(id)
         // Queue reveals so tiles arriving together still appear one after another.
@@ -101,6 +101,8 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
       if (started.length) setReveals(previous => new Map([...previous, ...started]))
     }, { root: region, threshold: .1 })
     previewObserver.current = previews
+    region.querySelectorAll<HTMLElement>('.memory-card[data-memory-kind="note"]')
+      .forEach(card => previews.observe(card))
     return () => {
       observer.disconnect()
       previews.disconnect()
@@ -212,7 +214,10 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
   }, [reducedMotion, paused])
 
   const trackCard = useCallback((card: HTMLElement | null) => {
-    if (card) return () => previewObserver.current?.unobserve(card)
+    if (card) {
+      if (card.dataset.memoryKind === 'note') previewObserver.current?.observe(card)
+      return () => previewObserver.current?.unobserve(card)
+    }
   }, [])
 
   const revealWhenSeen = useCallback((image: HTMLImageElement, id: string) => {
@@ -224,25 +229,41 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
     if (pages && size && trackWidth - scrollLeft - size.width <= size.width / 2) onNearEnd?.()
   }, [pages, size, trackWidth, scrollLeft, onNearEnd])
 
-  function tile(item: MediaItem) {
-    const reveal = reveals.get(item.id)
+  function tile(item: WallItem) {
+    const revealId = wallItemKey(item)
+    const reveal = reveals.get(revealId)
     const motion = reducedMotion || reveal === 'done' ? '' : reveal === undefined ? ' memory-pending' : ' memory-entering'
-    return <article className={`memory-card${motion}`} key={item.id} ref={trackCard} data-memory-id={item.id}
+    if (item.kind === 'note') {
+      return <article className={`memory-card${motion}`} key={revealId} ref={trackCard}
+        data-memory-id={item.id} data-memory-kind="note" data-reveal-key={revealId}
+        style={{ '--reveal-delay': typeof reveal === 'number' ? `${reveal}ms` : undefined } as CSSProperties}
+        onAnimationEnd={event => {
+          if (event.target === event.currentTarget && event.animationName === 'memory-enter') {
+            setReveals(previous => new Map(previous).set(revealId, 'done'))
+          }
+        }}>
+        <button className="memory-image note-image" onClick={() => onOpen(item)} aria-label={`Read note: ${item.text}`}>
+          <span className="note-excerpt">{item.text}</span>
+        </button>
+      </article>
+    }
+    return <article className={`memory-card${motion}`} key={revealId} ref={trackCard}
+      data-memory-id={item.id} data-memory-kind="media" data-reveal-key={revealId}
       style={{
         '--reveal-delay': typeof reveal === 'number' ? `${reveal}ms` : undefined,
       } as CSSProperties}
       onAnimationEnd={event => {
         if (event.target === event.currentTarget && event.animationName === 'memory-enter') {
-          setReveals(previous => new Map(previous).set(item.id, 'done'))
+          setReveals(previous => new Map(previous).set(revealId, 'done'))
         }
       }}>
       <button className="memory-image" onClick={() => onOpen(item)} aria-label={`Open ${item.kind}: ${item.caption || item.filename}`}>
         <img src={item.previewUrl} alt="" loading="lazy" decoding="async" onError={event => {
           event.currentTarget.closest('button')?.classList.add('preview-unavailable')
-          revealWhenSeen(event.currentTarget, item.id)
+          revealWhenSeen(event.currentTarget, revealId)
         }} onLoad={event => {
           event.currentTarget.closest('button')?.classList.remove('preview-unavailable')
-          revealWhenSeen(event.currentTarget, item.id)
+          revealWhenSeen(event.currentTarget, revealId)
         }} />
         <span className="preview-error">Preview unavailable</span>
         {item.kind === 'video' && <span className="video-badge" aria-hidden="true">
@@ -255,11 +276,11 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
 
   const tiles = pages && size && galleryPageWindow(spans, size.width, scrollLeft, focusedPage).map(index => {
     const page = pages[index]
-    return <div className="gallery-page" key={page.rows[0].items[0].id}
+    return <div className="gallery-page" key={wallItemKey(page.rows[0].items[0])}
       style={{ left: spans[index].left, width: page.width }}
       onFocus={() => setFocusedPage(index)}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedPage(null) }}>
-        {page.rows.map(row => <div className="gallery-row" key={row.items[0].id} style={{
+        {page.rows.map(row => <div className="gallery-row" key={wallItemKey(row.items[0])} style={{
           width: row.width,
           height: row.height,
           gridTemplateColumns: row.columns,
