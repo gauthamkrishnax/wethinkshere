@@ -87,6 +87,8 @@ describe('shared-password access', () => {
     ['/api/media/known-id/preview', 'HEAD'],
     ['/api/media/known-id/file', 'HEAD'],
     ['/api/media/known-id', 'DELETE'],
+    ['/api/little-us/characters.svg', 'GET'],
+    ['/api/little-us/characters.svg', 'HEAD'],
     ['/api/uploads', 'POST'],
     ['/api/notes', 'POST'],
     ['/api/notes/known-id', 'PATCH'],
@@ -119,6 +121,32 @@ describe('shared-password access', () => {
     expect((await call('/api/session', { headers: { Cookie: token } })).status).toBe(200)
     expect((await call('/api/logout', { method: 'POST', headers: { Origin: origin, Cookie: token } })).status).toBe(200)
     expect((await call('/api/session', { headers: { Cookie: token } })).status).toBe(401)
+  })
+
+  it('serves the Little Us artwork privately and stops serving it after logout', async () => {
+    const login = await call('/api/login', json({ password: 'test-password-only' }))
+    expect(login.status).toBe(200)
+    const headers = { Cookie: login.headers.get('Set-Cookie')!.split(';')[0], Origin: origin }
+    const path = '/api/little-us/characters.svg'
+
+    const response = await call(path, { headers })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('Content-Type')).toMatch(/^image\/svg\+xml\b/)
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    const svg = await response.text()
+    expect(svg).toMatch(/^<svg\b/)
+    expect(svg).toContain('Mr. Nair and Ash')
+    expect(svg).toContain('id="charcoal-twin"')
+    expect(svg).toContain('id="teal-twin"')
+
+    const head = await call(path, { headers, method: 'HEAD' })
+    expect(head.status).toBe(200)
+    expect(head.headers.get('Content-Type')).toBe(response.headers.get('Content-Type'))
+    expect(head.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(await head.text()).toBe('')
+
+    expect((await call('/api/logout', { headers, method: 'POST' })).status).toBe(200)
+    expect((await call(path, { headers })).status).toBe(401)
   })
 
   it('rejects an incorrect password without issuing a session', async () => {
@@ -458,5 +486,231 @@ describe('private media lifecycle', () => {
     const file = await authorized(`/api/media/${id}/file`)
     expect(file.status).toBe(200)
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(png)
+  })
+})
+
+describe('Little Us chats', () => {
+  const profileText = 'Ash calls him Nairoo. They fight over the last bite of biryani.'
+  const validChat = (summary = 'They debate biryani.') => ({
+    summary,
+    messages: [
+      { speaker: 'ash', text: 'Biryani tonight?', motion: 'talk' },
+      { speaker: 'mr-nair', text: 'Only if I get the potato.', motion: 'laugh' },
+      { speaker: 'ash', text: 'Absolutely not.', motion: 'fight' },
+      { speaker: 'mr-nair', text: 'Then I shall sulk.', motion: 'sad' },
+      { speaker: 'ash', text: 'Fine, half the potato.', motion: 'kiss' },
+      { speaker: 'mr-nair', text: 'Deal. Nap first.', motion: 'sleep' },
+    ],
+  })
+  const reply = (content: unknown) => Response.json({ choices: [{ message: { content: JSON.stringify(content) } }] })
+  const aiEnv = (extra: Partial<Env> = {}) => ({ ...env, OPENAI_API_KEY: 'test-key', OPENAI_MODEL: 'test-model', ...extra })
+
+  function mockOpenAI(...responses: (Response | Error | (() => Promise<Response>))[]) {
+    const prompts: string[] = []
+    let call = 0
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      expect(String(input instanceof Request ? input.url : input)).toBe('https://api.openai.com/v1/chat/completions')
+      const body = JSON.parse(String(init?.body)) as { messages: { content: string }[] }
+      prompts.push(body.messages.map(entry => entry.content).join('\n'))
+      const next = responses[Math.min(call++, responses.length - 1)] ?? reply(validChat(`Chat ${call}`))
+      if (next instanceof Error) throw next
+      return typeof next === 'function' ? next() : next.clone()
+    })
+    return { spy, prompts }
+  }
+
+  async function little(path: string, init: RequestInit = {}, extra: Partial<Env> = {}) {
+    const headers = new Headers(init.headers)
+    headers.set('Cookie', cookie)
+    if (!headers.has('Origin')) headers.set('Origin', origin)
+    return worker.fetch(new Request(`${origin}${path}`, { ...init, headers }), aiEnv(extra))
+  }
+  const send = (method: string, value: unknown) => ({
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value),
+  })
+  const newChat = (extra: Partial<Env> = {}, value: unknown = {}) => little('/api/little-us/chat', send('POST', value), extra)
+  async function saveProfile() {
+    expect((await little('/api/little-us/profile', send('PUT', { text: profileText }))).status).toBe(200)
+  }
+  async function insertChat(index: number, createdAt: number, type = 'silly') {
+    const id = crypto.randomUUID()
+    await env.DB.prepare('INSERT INTO little_us_chats (id, type, summary, messages, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(id, type, `Old summary ${index}`, JSON.stringify(validChat().messages), createdAt, createdAt).run()
+    return id
+  }
+
+  beforeEach(async () => {
+    const token = 'e'.repeat(64)
+    const hash = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))).toString('hex')
+    const version = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(env.PASSWORD_VERIFIER))).toString('hex')
+    await env.DB.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?)').bind(hash, Date.now(), Date.now() + 60 * 60 * 1000 * 10, version).run()
+    cookie = `__Host-space=${token}`
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  it('requires a session on every chat route and never caches responses', async () => {
+    const id = crypto.randomUUID()
+    const routes: [string, RequestInit][] = [
+      ['/api/little-us/profile', {}], ['/api/little-us/profile', send('PUT', { text: 'x' })],
+      ['/api/little-us/chat', send('POST', {})], ['/api/little-us/chats', {}],
+      [`/api/little-us/chats/${id}`, {}], [`/api/little-us/chats/${id}`, { method: 'DELETE' }],
+    ]
+    for (const [path, init] of routes) {
+      const response = await worker.fetch(new Request(`${origin}${path}`, { ...init, headers: { ...init.headers, Origin: origin } }), aiEnv())
+      expect(response.status).toBe(401)
+    }
+    const profile = await little('/api/little-us/profile')
+    expect(profile.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(await profile.json()).toEqual({ text: '', updatedAt: null, devRegenerate: false })
+  })
+
+  it('trims the profile, enforces its limit, and checks the origin', async () => {
+    expect((await little('/api/little-us/profile', send('PUT', { text: 'x'.repeat(2001) }))).status).toBe(400)
+    expect((await little('/api/little-us/profile', send('PUT', { text: '   ' }))).status).toBe(400)
+    expect((await little('/api/little-us/profile', { ...send('PUT', { text: 'Hi' }), headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' } })).status).toBe(403)
+    expect((await little('/api/little-us/profile', send('PUT', { text: `  ${profileText}  ` }))).status).toBe(200)
+    expect(await (await little('/api/little-us/profile')).json()).toMatchObject({ text: profileText })
+  })
+
+  it('does not generate without a profile', async () => {
+    const { spy } = mockOpenAI()
+    expect((await newChat()).status).toBe(400)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('generates once, reuses the chat for two hours, then writes a different type', async () => {
+    await saveProfile()
+    const { spy, prompts } = mockOpenAI()
+    const first = await newChat()
+    expect(first.status).toBe(200)
+    expect(first.headers.get('Cache-Control')).toBe('private, no-store')
+    const chat = await first.json() as { id: string; type: string; fresh: boolean; expiresAt: number; createdAt: number; messages: unknown[] }
+    expect(chat).toMatchObject({ fresh: true, devRegenerate: false, summary: 'Chat 1' })
+    expect(chat.messages).toHaveLength(6)
+    expect(chat.expiresAt - chat.createdAt).toBe(2 * 60 * 60 * 1000)
+    expect(prompts[0]).toContain(profileText)
+
+    expect(await (await newChat()).json()).toMatchObject({ id: chat.id, fresh: false })
+    expect(spy).toHaveBeenCalledTimes(1)
+
+    const realNow = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(realNow + 2 * 60 * 60 * 1000 + 1)
+    const later = await (await newChat()).json() as { id: string; type: string; fresh: boolean }
+    expect(later.fresh).toBe(true)
+    expect(later.id).not.toBe(chat.id)
+    expect(later.type).not.toBe(chat.type)
+    expect(prompts[1]).toContain('Chat 1')
+  })
+
+  it('sends only the 30 most recent summaries', async () => {
+    await saveProfile()
+    for (let index = 0; index < 35; index++) await insertChat(index, 1000 + index)
+    const { prompts } = mockOpenAI()
+    expect((await newChat()).status).toBe(200)
+    expect(prompts[0]).toContain('Old summary 34')
+    expect(prompts[0]).toContain('Old summary 5')
+    expect(prompts[0]).not.toContain('Old summary 4"')
+    expect(prompts[0]).not.toContain('Old summary 0"')
+  })
+
+  it.each([
+    ['invalid output', () => reply({ ...validChat(), messages: validChat().messages.slice(0, 2) }), 502],
+    ['a provider error', () => Response.json({ error: { message: 'secret provider detail' } }, { status: 500 }), 502],
+    ['a timeout', () => new DOMException('timed out', 'TimeoutError'), 504],
+  ])('stores nothing after %s and does not leak details', async (_, make, status) => {
+    await saveProfile()
+    mockOpenAI(make())
+    const response = await newChat()
+    expect(response.status).toBe(status)
+    expect(JSON.stringify(await response.json())).not.toContain('secret provider detail')
+    expect(await env.DB.prepare('SELECT id FROM little_us_chats').first()).toBeNull()
+    expect(await env.DB.prepare('SELECT lock_token FROM little_us_generation').first()).toEqual({ lock_token: null })
+  })
+
+  it('explains a missing key or model without calling the provider', async () => {
+    await saveProfile()
+    const { spy } = mockOpenAI()
+    expect((await newChat({ OPENAI_API_KEY: undefined })).status).toBe(503)
+    expect((await newChat({ OPENAI_MODEL: ' ' })).status).toBe(503)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('lets only one of two simultaneous requests call the provider', async () => {
+    await saveProfile()
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const { spy } = mockOpenAI(async () => { await gate; return reply(validChat()) })
+    const first = newChat()
+    await vi.waitUntil(() => spy.mock.calls.length === 1)
+    const second = await newChat()
+    expect(second.status).toBe(409)
+    release()
+    expect((await first).status).toBe(200)
+    expect(await (await newChat()).json()).toMatchObject({ fresh: false })
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('recovers from a stale lock', async () => {
+    await saveProfile()
+    await env.DB.prepare("UPDATE little_us_generation SET lock_token = 'crashed', locked_until = ?").bind(Date.now() - 1).run()
+    mockOpenAI()
+    expect((await newChat()).status).toBe(200)
+  })
+
+  it('lists history newest first in pages and opens one chat', async () => {
+    const ids = []
+    for (let index = 0; index < 25; index++) ids.push(await insertChat(index, 5000 + index))
+    const page = await (await little('/api/little-us/chats')).json() as { items: { id: string; summary: string }[]; nextCursor: string }
+    expect(page.items).toHaveLength(20)
+    expect(page.items[0]).toMatchObject({ id: ids[24], summary: 'Old summary 24', type: 'silly' })
+    const rest = await (await little(`/api/little-us/chats?cursor=${encodeURIComponent(page.nextCursor)}`)).json() as { items: { id: string }[]; nextCursor: null }
+    expect(rest.items.map(item => item.id)).toEqual(ids.slice(0, 5).reverse())
+    expect(rest.nextCursor).toBeNull()
+    const one = await little(`/api/little-us/chats/${ids[3]}`)
+    expect(await one.json()).toMatchObject({ id: ids[3], messages: validChat().messages })
+    expect((await little(`/api/little-us/chats/${crypto.randomUUID()}`)).status).toBe(404)
+    expect((await little('/api/little-us/chats?cursor=nonsense')).status).toBe(400)
+  })
+
+  it('deletes chats permanently, out of history and later prompts', async () => {
+    await saveProfile()
+    const old = await insertChat(1, 1000)
+    const { prompts } = mockOpenAI()
+    const current = await (await newChat()).json() as { id: string }
+    expect(prompts[0]).toContain('Old summary 1')
+
+    expect((await little(`/api/little-us/chats/${old}`, { method: 'DELETE', headers: { Origin: 'https://evil.example' } })).status).toBe(403)
+    expect((await little(`/api/little-us/chats/${old}`, { method: 'DELETE' })).status).toBe(204)
+    expect((await little(`/api/little-us/chats/${old}`, { method: 'DELETE' })).status).toBe(404)
+    expect((await little(`/api/little-us/chats/${current.id}`, { method: 'DELETE' })).status).toBe(204)
+    expect((await (await little('/api/little-us/chats')).json() as { items: unknown[] }).items).toEqual([])
+
+    const next = await (await newChat()).json() as { fresh: boolean; id: string }
+    expect(next.fresh).toBe(true)
+    expect(prompts[1]).not.toContain('Old summary 1')
+    expect(prompts[1]).not.toContain('Chat 1')
+  })
+
+  it('forces a new chat only when the development flag is on', async () => {
+    await saveProfile()
+    const { spy } = mockOpenAI()
+    const first = await (await newChat()).json() as { id: string }
+    expect((await newChat({}, { force: true })).status).toBe(403)
+    expect(spy).toHaveBeenCalledTimes(1)
+
+    const dev = { LITTLE_US_DEV_REGENERATE: 'true' }
+    expect(await (await little('/api/little-us/profile', {}, dev)).json()).toMatchObject({ devRegenerate: true })
+    const forced = await (await newChat(dev, { force: true })).json() as { id: string; fresh: boolean; devRegenerate: boolean }
+    expect(forced).toMatchObject({ fresh: true, devRegenerate: true })
+    expect(forced.id).not.toBe(first.id)
+    expect(spy).toHaveBeenCalledTimes(2)
+
+    // Only the newest chat can be current, even after deleting it.
+    expect((await little(`/api/little-us/chats/${forced.id}`, { method: 'DELETE' })).status).toBe(204)
+    expect(await (await newChat()).json()).toMatchObject({ fresh: true })
+    expect(spy).toHaveBeenCalledTimes(3)
+
+    mockOpenAI(reply({ ...validChat(), summary: '' }))
+    expect((await newChat(dev, { force: true })).status).toBe(502)
   })
 })

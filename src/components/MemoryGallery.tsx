@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { wallItemKey, type WallItem } from '../../shared/media'
 import { galleryStacks, galleryTileWindow, type GallerySize, type GalleryTile } from '../gallery-layout'
 import { driftSecondsPerScreen, driftStep, type DriftState } from '../gallery-motion'
@@ -12,6 +12,8 @@ const spotlightForMs = 1300
 const trackEndPadding = 12
 // Drift moves the wall every frame; only re-render when it has moved noticeably.
 const scrollQuantum = 16
+// Width-to-height ratio of the lead card: copy above the characters.
+const leadRatio = .85
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(prefersReducedMotion)
@@ -24,8 +26,9 @@ function useReducedMotion() {
   return reduced
 }
 
-export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }: {
+export function MemoryGallery({ batches, lead, moreComing, paused, onNearEnd, onOpen }: {
   batches: WallItem[][]
+  lead?: ReactNode
   moreComing: boolean
   paused: boolean
   onNearEnd?: () => void
@@ -42,12 +45,14 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
   const [size, setSize] = useState<GallerySize | null>(null)
   const [scrollLeft, setScrollLeft] = useState(0)
   const [focusedTile, setFocusedTile] = useState<string | null>(null)
-  const stacks = useMemo(() => size ? galleryStacks(batches, size) : [], [batches, size])
+  const hasLead = Boolean(lead)
+  const stacks = useMemo(() => size ? galleryStacks(batches, size, hasLead ? leadRatio : undefined) : [],
+    [batches, size, hasLead])
+  const leadRect = stacks[0]?.lead
   const lastStack = stacks.at(-1)
   const contentWidth = lastStack ? lastStack.left + lastStack.width : 0
   const trackWidth = contentWidth ? contentWidth + 2 * trackEndPadding : 0
   const overflowing = Boolean(size && trackWidth > size.width)
-
   useEffect(() => {
     drift.current = { halted: paused || reducedMotion || !overflowing, moreComing }
   })
@@ -299,6 +304,11 @@ export function MemoryGallery({ batches, moreComing, paused, onNearEnd, onOpen }
         </filter>
       </defs>
     </svg>
-    <div className="gallery-track" style={{ width: trackWidth }}>{tiles}</div>
+    <div className="gallery-track" style={{ width: trackWidth }}>
+      {leadRect && <div className="gallery-lead" style={{
+        left: leadRect.left + trackEndPadding, top: leadRect.top, width: leadRect.width, height: leadRect.height,
+      }}>{lead}</div>}
+      {tiles}
+    </div>
   </div>
 }

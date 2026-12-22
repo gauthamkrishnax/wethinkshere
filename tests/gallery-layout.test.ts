@@ -106,3 +106,20 @@ it('mounts tiles of different widths by where they actually sit', () => {
   expect(galleryTileWindow(spans, 400, 1000, -1)).toEqual([0, 1, 2, 3])
   expect(galleryTileWindow(spans, 400, 2000, -1)).toEqual([2, 3])
 })
+
+it('places a lead tile under the first memory without dropping or reordering memories', () => {
+  const items = [photo('one', 1200, 900), photo('two', 1200, 900), photo('three', 900, 1200)]
+  const stacks = galleryStacks([items], { height: 600, gap: 8 }, 1.2)
+  const [first] = stacks
+  expect(first.tiles.map(tile => tile.item)).toEqual([items[0]])
+  expect(first.lead).toEqual({ left: 0, top: first.tiles[0].height + 8, width: first.width, height: first.width / 1.2 })
+  expect(first.lead!.top + first.lead!.height).toBeLessThanOrEqual(600)
+  expect(stacks.slice(1).every(stack => !stack.lead)).toBe(true)
+  expect(stacks.flatMap(stack => stack.tiles.map(tile => tile.item))).toEqual(items)
+})
+
+it('gives the lead tile its own stack when there are no memories yet', () => {
+  expect(galleryStacks([], { height: 600, gap: 8 }, 1.2)).toEqual([
+    { left: 0, width: 592 / 2 * 1.2, tiles: [], lead: { left: 0, top: 0, width: 592 / 2 * 1.2, height: 592 / 2 } },
+  ])
+})

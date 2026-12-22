@@ -7,6 +7,9 @@ export interface Env {
   LOGIN_LIMITER: RateLimit
   PASSWORD_VERIFIER: string
   PASSWORD_HINT?: string
+  OPENAI_API_KEY?: string
+  OPENAI_MODEL?: string
+  LITTLE_US_DEV_REGENERATE?: string
 }
 
 export interface MediaRow {

@@ -102,6 +102,13 @@ database IDs or set production secrets without authorization.
   avoid autoplaying full videos in the grid.
 - Do not add accounts, albums, public sharing, AI features, Cloudflare Stream,
   heavyweight FFmpeg/WASM, or large-file resumable uploads unless requested.
+  The one requested AI feature is the Little Us chat (see the
+  [chat design](docs/superpowers/specs/2026-12-22-little-us-ai-chat-design.md)):
+  it sends only the saved profile and recent chat summaries to OpenAI, never
+  media, through the Worker with the `OPENAI_API_KEY` Worker secret. Keep the
+  two-hour reuse and generation lock, validate output before storing it, never
+  log prompts, profiles, or chats, and never enable `LITTLE_US_DEV_REGENERATE`
+  in production.
 - Do not describe this service as end-to-end encrypted, an original-media backup,
   or guaranteed to remain free.
 - Update directly related documentation when behavior or setup changes.

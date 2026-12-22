@@ -104,6 +104,72 @@ They are stored as private text in D1, use the same shared-password access as
 the wall, and do not have an author name or use R2. Each note can be up to 280
 Unicode code points.
 
+### Little Us
+
+Ash and Mr. Nair live on a cherry-red card at the bottom of the wall's first
+column, under a memory, cycling randomly through the six hand-animated clips.
+On an empty wall the card sits below the add button. Tap it to open
+`/little-us`.
+
+The page pins the characters above a WhatsApp-style chat between them, written
+by OpenAI. Messages appear one at a time after a typing indicator, and the
+characters act out each message with one of the six clips: Kiss (with a hug),
+Talk, Laugh, Fight, Sleep, or Sad. Each chat is one of 17 types (flirty,
+teasing, fighting, sad, loving, goodnight, good morning, missing you, food
+debate, jealous, silly, planning a date, taking care, apology, hype, bored, and
+silly argument), picked at random but never the same as the previous chat.
+
+- The first visit asks for a short "About you two" profile (up to 2,000
+  characters). No chat is written without one.
+- A new chat is written on a visit only when the latest one is more than two
+  hours old. Within two hours, both phones see the same chat as an already-read
+  thread, with no replay and no new request to OpenAI.
+- Every chat is saved. **Past chats** lists them newest first with a one-line
+  summary; open one to read it again. The 30 most recent summaries are sent with
+  each request so new chats don't repeat old ones.
+- Any chat can be deleted from **Past chats** after a confirmation. Deletion is permanent and also
+  removes its summary from future requests. Deleting the current chat lets the
+  next visit write a new one.
+- After a chat finishes, the characters keep looping the last message's
+  animation until you open another chat or leave the page.
+- New messages make a soft sent sound for Ash and a received sound for
+  Mr. Nair. The speaker button on the page shares the wall's sound setting,
+  which is off by default.
+- Reduced-motion mode shows the whole chat at once with still poses.
+- The page stays minimal: the characters on red, the chat bubbles, Past chats,
+  and a collapsed "About you two" profile.
+
+**Data and cost.** The profile and recent chat summaries are sent to OpenAI to
+write each chat and are subject to OpenAI's data policies; this feature is not
+private to Cloudflare. Each new chat is one paid OpenAI request, limited by the
+two-hour reuse and a single-writer lock in D1. Errors, timeouts, and invalid
+replies show a retry message; nothing is stored and no canned chat is shown.
+Logs record only error categories, never the profile, prompts, or chats.
+
+**Setup.** Add these lines to `.dev.vars` (never commit it) and restart the
+Worker:
+
+```sh
+OPENAI_API_KEY="sk-..."
+OPENAI_MODEL="a-model-that-supports-structured-outputs"
+```
+
+Use an OpenAI model that supports Chat Completions with JSON-schema structured
+outputs. Without both values the page explains that chats are not set up.
+
+**Development regenerate flag.** To try new chats repeatedly while tuning, also
+add `LITTLE_US_DEV_REGENERATE="true"` to `.dev.vars`. The page then shows a
+small **New chat (dev)** link below the chat that skips the two-hour reuse and writes a new
+chat immediately. Forced chats are saved like any other, so you can judge
+summaries and repetition, then delete the ones you don't want. With the flag
+off, forced requests are rejected with `403`. **Never set this flag in
+production:** anyone with the password could trigger unlimited paid generations.
+
+The reusable [character SVG](worker/little-us.svg) is bundled only with the
+Worker and served through the authenticated API with `private, no-store`.
+The [motion styles](src/components/little-us-motion.css) animate its pose
+layers. Do not copy the artwork or reference photos into `public/`.
+
 ### Photos
 
 The browser decodes and orients photos, limits their longest edge to 2,560 pixels
@@ -234,7 +300,15 @@ and complete real-phone checks first:
    HTTPS domain and keep the frontend and API on the same origin.
 8. Verify logged-out access, cookies, sessions, uploads, previews, seeking,
    deletion, scheduled cleanup, and rate limiting on the real deployment.
-9. Configure available Cloudflare usage/billing notifications and a suitable
+9. To enable Little Us chats, set the OpenAI key and model as production
+   Worker secrets (each command prompts for the value):
+   ```sh
+   pnpm exec wrangler secret put OPENAI_API_KEY --env production
+   pnpm exec wrangler secret put OPENAI_MODEL --env production
+   ```
+   Do not set `LITTLE_US_DEV_REGENERATE` in production. Set an OpenAI usage
+   limit for the key.
+10. Configure available Cloudflare usage/billing notifications and a suitable
    Workers spending limit. Alerts are not a guaranteed hard spending cap.
 
 ### Rotation, recovery, and backups

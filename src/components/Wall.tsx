@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEventHandler } from 'react'
 import { wallItemKey, type Catalogue, type MediaItem, type NoteItem, type WallItem } from '../../shared/media'
 import { api } from '../api'
 import { shuffleMemories } from '../gallery-layout'
 import { createInteractionSounds, type InteractionSound } from '../interaction-sounds'
 import { zoomClose, zoomOpen } from '../viewer-zoom'
 import { Brand } from './Brand'
+import { LittleUsEntrance } from './LittleUs'
 import { MemoryGallery } from './MemoryGallery'
 import { UploadPanel } from './UploadPanel'
 import { NoteComposer } from './NoteComposer'
@@ -78,7 +79,9 @@ function Viewer({ item, onClose, onDeleted }: {
   </dialog>
 }
 
-export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: boolean }) {
+export function Wall({ onNavigate, onLogout, loggingOut }: {
+  onNavigate: MouseEventHandler<HTMLAnchorElement>; onLogout(): void; loggingOut: boolean
+}) {
   const [batches, setBatches] = useState<WallItem[][]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -224,8 +227,12 @@ export function Wall({ onLogout, loggingOut }: { onLogout(): void; loggingOut: b
     {error && <div className="error-message" role="alert">{error} <button className="text-button" onClick={refresh}>Reload wall</button></div>}
     {loading && <div className="wall-state" role="status">Loading...</div>}
     {!loading && !error && !showUpload && !showNoteComposer && !hasItems && !cursor &&
-      <button className="empty-wall" onClick={openAddPanel}><span aria-hidden="true">+</span> Add the first memory</button>}
+      <>
+        <button className="empty-wall" onClick={openAddPanel}><span aria-hidden="true">+</span> Add the first memory</button>
+        <div className="little-us-solo"><LittleUsEntrance onNavigate={onNavigate} /></div>
+      </>}
     {(hasItems || cursor) && <MemoryGallery batches={batches}
+      lead={<LittleUsEntrance onNavigate={onNavigate} />}
       moreComing={Boolean(cursor) && !paginationError} paused={showUpload || showNoteComposer || Boolean(selected)}
       onNearEnd={cursor && !loadingMore && !paginationError && !showUpload && !showNoteComposer && !selected ? loadMore : undefined}
       onOpen={item => { playSound('open'); setSelected(item) }} />}
