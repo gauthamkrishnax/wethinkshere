@@ -1,4 +1,24 @@
-import { isPhotoMime } from '../shared/media'
+import { isPhotoMime, VIDEO_LIMIT } from '../shared/media'
+
+export const VIDEO_MAX_EDGE = 1280
+export const VIDEO_BITRATE = 2_500_000
+export const AUDIO_BITRATE = 128_000
+
+const videoMimePreference = [
+  'video/mp4;codecs=avc1.42E01F,mp4a.40.2',
+  'video/mp4',
+  'video/webm;codecs=vp8,opus',
+  'video/webm',
+]
+
+export function selectVideoMime(isTypeSupported: (mime: string) => boolean): string | null {
+  return videoMimePreference.find(isTypeSupported) ?? null
+}
+
+export function shouldCompressVideo(size: number, width: number, height: number, duration: number): boolean {
+  return size > VIDEO_LIMIT || Math.max(width, height) > VIDEO_MAX_EDGE ||
+    size * 8 / duration > VIDEO_BITRATE + AUDIO_BITRATE + 72_000
+}
 
 export function fitWithin(width: number, height: number, limit: number) {
   if (![width, height, limit].every(value => Number.isFinite(value) && value > 0)) {

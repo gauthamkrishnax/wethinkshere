@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError, sendJson, uploadBlob } from '../api'
-import { prepareMedia, type PreparedMedia } from '../media'
+import { prepareMedia, type PreparedMedia, type VideoCompressionProgress } from '../media'
 import type { UploadStatus } from '../../shared/media'
+
+function formatTime(seconds: number) {
+  const total = Math.floor(seconds)
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
 
 export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClose(): void }) {
   const [prepared, setPrepared] = useState<PreparedMedia>()
   const [previewUrl, setPreviewUrl] = useState('')
+  const [compression, setCompression] = useState<Pick<VideoCompressionProgress, 'currentTime' | 'duration'> | null>(null)
   const [busy, setBusy] = useState<'preparing' | 'uploading' | 'cancelling' | null>(null)
   const [error, setError] = useState('')
   const [progress, setProgress] = useState(0)
   const [hasUpload, setHasUpload] = useState(false)
   const [published, setPublished] = useState(false)
   const controller = useRef<AbortController | null>(null)
+  const liveCanvas = useRef<HTMLCanvasElement>(null)
   const job = useRef<{ requestKey: string; id?: string }>({ requestKey: crypto.randomUUID() })
 
   useEffect(() => () => controller.current?.abort(), [])
@@ -24,14 +31,33 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
     controller.current = current
     setBusy('preparing')
     setError('')
+    setCompression(null)
+    let lastProgressUpdate = 0
     try {
-      const result = await prepareMedia(file, current.signal)
+      const result = await prepareMedia(file, current.signal, (progress: VideoCompressionProgress) => {
+        const target = liveCanvas.current
+        if (target) {
+          if (target.width !== progress.canvas.width || target.height !== progress.canvas.height) {
+            target.width = progress.canvas.width
+            target.height = progress.canvas.height
+          }
+          target.getContext('2d')?.drawImage(progress.canvas, 0, 0)
+        }
+        const now = performance.now()
+        if (!lastProgressUpdate || now - lastProgressUpdate >= 500 || progress.currentTime >= progress.duration) {
+          lastProgressUpdate = now
+          setCompression({ currentTime: progress.currentTime, duration: progress.duration })
+        }
+      })
       setPreviewUrl(URL.createObjectURL(result.blob))
       setPrepared(result)
     } catch (failure) {
       if (!current.signal.aborted) setError(failure instanceof Error ? failure.message : 'Media preparation failed. Please try another file.')
     } finally {
-      if (!current.signal.aborted) setBusy(null)
+      if (!current.signal.aborted) {
+        setBusy(null)
+        setCompression(null)
+      }
     }
   }
 
@@ -114,6 +140,15 @@ export function UploadPanel({ onComplete, onClose }: { onComplete(): void; onClo
           if (file) void prepare(file)
         }} />
     </label>}
+    {busy === 'preparing' && compression && <div className="compression-status">
+      <div className="prepared-preview compression-preview">
+        <canvas ref={liveCanvas} aria-hidden="true" />
+      </div>
+      <div className="upload-progress" role="status">
+        <progress max={compression.duration} value={compression.currentTime} />
+        <span>Compressing video — {formatTime(compression.currentTime)} / {formatTime(compression.duration)}. Preview is muted; sound is kept. Keep this screen open.</span>
+      </div>
+    </div>}
     {prepared && <div className="prepared-memory">
       <div className="prepared-preview">{prepared.kind === 'photo'
         ? <img src={previewUrl} alt="Selected memory preview" />

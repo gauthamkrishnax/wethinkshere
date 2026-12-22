@@ -59,6 +59,8 @@
 .prepared-memory { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr); gap: 22px; }
 .prepared-preview { display: grid; place-items: center; min-height: 140px; background: var(--blush); border-radius: 16px; overflow: hidden; }
 .prepared-preview img, .prepared-preview video { width: 100%; max-height: 390px; object-fit: contain; }
+.compression-preview canvas { display: block; width: 100%; max-height: 390px; object-fit: contain; }
+.compression-status .upload-progress { margin: 8px 0 14px; }
 .preparation-detail h3 { font-size: 16px; overflow-wrap: anywhere; margin: 8px 0; font-weight: 500; }
 .preparation-detail p { font-size: 13px; line-height: 1.65; color: var(--muted); }
 .preparation-detail p.fine-print { margin-top: 10px; font-size: 12px; }
@@ -88,4 +90,5 @@
 @media (max-width: 600px) {
   .prepared-memory { grid-template-columns: 1fr; gap: 14px; }
   .prepared-preview img, .prepared-preview video { max-height: 280px; }
+  .compression-preview canvas { max-height: 280px; }
 }
